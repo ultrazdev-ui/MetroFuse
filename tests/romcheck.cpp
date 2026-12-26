@@ -93,6 +93,21 @@ static int dump_selftest() {
     Bytes hacked_trim(hacked.begin(), hacked.end() - 4096);
     expect("changed game data, trimmed", hacked_trim, false, "");
 
+    for (const auto& rel : metrofuse::game::kSupportedReleases) {
+        std::uint8_t h[32];
+        metrofuse::canonical_header(rel, h);
+        bool code_ok = std::memcmp(h + 0x0C, rel.game_code, 4) == 0;
+        bool fixed_ok = h[0x12] == 0x96;
+        bool rev_ok = h[0x1C] == rel.revision;
+        std::uint8_t chk = 0;
+        for (std::size_t i = 0; i <= 0x1C; ++i) chk = std::uint8_t(chk - h[i]);
+        chk = std::uint8_t(chk - 0x19);
+        bool chk_ok = h[0x1D] == chk;
+        bool good = code_ok && fixed_ok && rev_ok && chk_ok && rel.rom_size == 8 * 1024 * 1024;
+        std::printf("%s supported release %s [%s]\n", good ? "ok  " : "FAIL", rel.title_with_region, rel.game_code);
+        if (!good) ++fails;
+    }
+
     std::printf(fails ? "dump cleanup selftest failed\n" : "dump cleanup selftest ok\n");
     return fails ? 1 : 0;
 }
@@ -106,6 +121,7 @@ int main(int argc, char** argv) {
     std::printf("title=%s code=%s maker=%s rev=%u size=%zu\nsha1=%s\nfile_sha1=%s\nmatch=%s\n",
                 h.title.c_str(), h.game_code.c_str(), h.maker.c_str(), h.version,
                 r.rom.data.size(), r.rom.sha1.c_str(), r.rom.file_sha1.c_str(), r.rom.hash_matches ? "yes" : "no");
+    if (!r.rom.region.empty()) std::printf("region=%s\n", r.rom.region.c_str());
     if (!r.rom.fixes.empty()) std::printf("fixes=%s\n", r.rom.fixes.c_str());
     if (!r.rom.other_release.empty()) std::printf("other_release=%s\n", r.rom.other_release.c_str());
     return r.rom.hash_matches ? 0 : 2;

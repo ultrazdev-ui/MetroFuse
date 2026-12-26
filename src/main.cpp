@@ -312,8 +312,13 @@ int main(int argc, char** argv) {
                 !rom.hash_matches ? "UNKNOWN DUMP" : rom.header_only ? "header match, fingerprint not pinned" : "verified");
     if (!rom.fixes.empty()) std::printf("Cleaned up the dump: %s.\n", rom.fixes.c_str());
     if (!rom.hash_matches) {
-        fail(std::string("This ROM is not the expected dump of ") + metrofuse::game::kTitleWithRegion + ".\n"
-             "Expected SHA-1 " + std::string(metrofuse::kExpectedSha1) + "\nGot " + rom.file_sha1, gui);
+        std::string expected;
+        for (const auto& rel : metrofuse::game::kSupportedReleases) {
+            if (!expected.empty()) expected += ", ";
+            expected += std::string(rel.region) + " " + rel.expected_sha1;
+        }
+        fail(std::string("This ROM is not a supported dump of ") + metrofuse::game::kTitle + ".\n"
+             "Expected SHA-1: " + expected + "\nGot " + rom.file_sha1, gui);
         SDL_Quit();
         return 1;
     }

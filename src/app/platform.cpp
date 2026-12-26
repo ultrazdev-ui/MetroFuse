@@ -139,23 +139,26 @@ VerifiedRom verify_rom(const fs::path& path) {
         return v;
     }
     auto loaded = load_rom(v.path);
+    std::string supported;
+    for (const auto& rel : game::kSupportedReleases) {
+        if (!supported.empty()) supported += ", ";
+        supported += std::string(rel.region) + " [" + rel.game_code + "] rev " + std::to_string(rel.revision);
+    }
     if (!loaded.rom.hash_matches && !loaded.rom.other_release.empty()) {
-        v.error = "That ROM is " + loaded.rom.other_release + " of " + game::kTitle + ".\n"
-                  "MetroFuse only runs the " + game::kRegion + " release [" + game::kGameCode + "] rev " +
-                  std::to_string(game::kRevision) + ".\n"
+        v.error = "Esa ROM es " + loaded.rom.other_release + " de " + game::kTitle + ".\n"
+                  "MetroFuse soporta: " + supported + ".\n"
                   "SHA-1 " + loaded.rom.file_sha1;
         return v;
     }
     if (!loaded.ok) {
-        v.error = "That file is not a Game Boy Advance ROM.";
+        v.error = "Ese archivo no es una ROM de Game Boy Advance.";
         return v;
     }
     if (!loaded.rom.hash_matches) {
         const auto& h = loaded.rom.header;
-        v.error = "That ROM is not the supported dump.\n"
-                  "Found: " + h.title + " [" + h.game_code + "] rev " + std::to_string(h.version) + "\n"
-                  "Needed: " + std::string(game::kTitleWithRegion) + " [" + game::kGameCode + "] rev " +
-                  std::to_string(game::kRevision) + "\n"
+        v.error = "Esa ROM no es un volcado compatible.\n"
+                  "Encontrada: " + h.title + " [" + h.game_code + "] rev " + std::to_string(h.version) + "\n"
+                  "Soportadas: " + supported + "\n"
                   "SHA-1 " + loaded.rom.file_sha1;
         return v;
     }

@@ -99,7 +99,7 @@ bool enum_combo(const char* label, E& value) {
 
 const char* aspect_label(Aspect a) {
     switch (a) {
-        case Aspect::Native: return "Off (original 3:2)";
+        case Aspect::Native: return "Desactivada (3:2 original)";
         case Aspect::R16x10: return "16:10";
         case Aspect::R16x9: return "16:9";
         default: return name(a);
@@ -110,20 +110,20 @@ void display_tab(Config& config) {
     Settings s = load([&](const std::string& k, const std::string& d) { return config.get(k, d); });
     bool changed = false;
 
-    theme::section("Size and shape");
+    theme::section("Tamaño y forma");
     int scale = static_cast<int>(s.scale);
-    changed |= ImGui::RadioButton("Pixel perfect (integer scaling)", &scale, int(ScaleMode::Integer));
-    help_marker("Every GBA pixel becomes an exact block of screen pixels, so nothing shimmers or "
-                "blurs. Leaves a small border when the window is not an exact multiple.");
-    changed |= ImGui::RadioButton("Fit to window", &scale, int(ScaleMode::Fit));
-    help_marker("Fills as much of the window as possible. Pixel edges are softened very slightly "
-                "so every pixel stays the same size.");
+    changed |= ImGui::RadioButton("Píxel perfecto (escala entera)", &scale, int(ScaleMode::Integer));
+    help_marker("Cada píxel de GBA ocupa un bloque exacto de píxeles en pantalla, sin distorsión ni "
+                "desenfoque. Deja un pequeño borde si la ventana no es un múltiplo exacto.");
+    changed |= ImGui::RadioButton("Ajustar a la ventana", &scale, int(ScaleMode::Fit));
+    help_marker("Llena el mayor espacio posible de la ventana. Los bordes se suavizan ligeramente "
+                "para que todos los píxeles tengan el mismo tamaño.");
     s.scale = static_cast<ScaleMode>(scale);
 
     // Widescreen shows extra level at the sides (Gba::set_wide_margin); the host applies
     // display::wide_margin(aspect) and presents Gba::wide_framebuffer().
     if (kShowWidescreen) {
-        if (ImGui::BeginCombo("Widescreen view", aspect_label(s.aspect))) {
+        if (ImGui::BeginCombo("Vista panorámica", aspect_label(s.aspect))) {
             for (int i = 0; i < int(Aspect::Count); ++i) {
                 const Aspect a = Aspect(i);
                 if (ImGui::Selectable(aspect_label(a), a == s.aspect)) {
@@ -133,40 +133,37 @@ void display_tab(Config& config) {
             }
             ImGui::EndCombo();
         }
-        help_marker("Shows more of the level at the left and right instead of stretching the "
-                    "picture. Pixels always stay square, and the HUD stays where it was. Menus "
-                    "and the title screen stay 3:2. Wider shapes are not offered: the game stops "
-                    "drawing enemies a little past the original view, so they would pop in "
-                    "at the sides.");
+        help_marker("Muestra más escenario a los lados en lugar de estirar la imagen. Los píxeles "
+                    "se mantienen cuadrados y el HUD no se mueve. Los menús y la pantalla de título "
+                    "se mantienen en 3:2. No se ofrecen formatos más anchos porque el juego deja de "
+                    "dibujar enemigos poco más allá de la vista original.");
     }
 
     bool fullscreen = config.get("display.fullscreen", "0") == "1";
-    if (theme::toggle("Fullscreen", &fullscreen)) {
+    if (theme::toggle("Pantalla completa", &fullscreen)) {
         config.set("display.fullscreen", fullscreen ? "1" : "0");
         if (SDL_Window* w = SDL_GetKeyboardFocus()) SDL_SetWindowFullscreen(w, fullscreen);
     }
-    help_marker("F11 also switches fullscreen.");
+    help_marker("F11 también alterna la pantalla completa.");
 
-    theme::section("Interface");
-    if (ImGui::BeginCombo("Menu size", s.ui_size == UiSize::Auto ? "Auto" : name(s.ui_size))) {
+    theme::section("Interfaz");
+    if (ImGui::BeginCombo("Tamaño del menú", s.ui_size == UiSize::Auto ? "Auto" : name(s.ui_size))) {
         for (int i = 0; i < int(UiSize::Count); ++i) {
             const UiSize u = UiSize(i);
-            if (ImGui::Selectable(name(u), u == s.ui_size)) {
+            if (ImGui::Selectable(u == UiSize::Auto ? "Auto" : name(u), u == s.ui_size)) {
                 s.ui_size = u;
                 changed = true;
             }
         }
         ImGui::EndCombo();
     }
-    help_marker("Size of the launcher and these menus. Auto follows your system's display "
-                "scaling and grows with the window, so the menus look the same in a small "
-                "window and fullscreen on a large screen. The percentages are fixed sizes on top "
-                "of your system's display scaling.");
+    help_marker("Tamaño del lanzador y de estos menús. Auto sigue el escalado de pantalla del sistema "
+                "y se adapta a la ventana. Los porcentajes fijan un tamaño sobre el escalado del sistema.");
 
-    theme::section("Look");
+    theme::section("Aspecto");
     {
-        const char* labels[] = {"Game colors", "Original GBA screen", "Vivid"};
-        if (ImGui::BeginCombo("Colors", labels[int(s.color)])) {
+        const char* labels[] = {"Colores del juego", "Pantalla GBA original", "Vívido"};
+        if (ImGui::BeginCombo("Colores", labels[int(s.color)])) {
             for (int i = 0; i < int(ColorMode::Count); ++i)
                 if (ImGui::Selectable(labels[i], int(s.color) == i)) {
                     s.color = ColorMode(i);
@@ -175,20 +172,19 @@ void display_tab(Config& config) {
             ImGui::EndCombo();
         }
     }
-    help_marker("Game colors: exactly as the game draws them. Original GBA screen: softer, less "
-                "saturated colors like the unlit GBA screen the palette was made for. Vivid: "
-                "deeper, richer colors for a modern monitor, since the game's palette was "
-                "brightened for that dark screen.");
+    help_marker("Colores del juego: tal cual los dibuja el juego. Pantalla GBA original: tonos más "
+                "suaves y menos saturados, como la pantalla sin luz de la GBA. Vívido: colores más "
+                "ricos e intensos pensados para monitores modernos.");
     if (s.color == ColorMode::Vivid) {
-        changed |= ImGui::SliderInt("Vivid strength", &s.vivid_strength, 0, 100, "%d%%");
-        help_marker("How far Vivid moves from the game's colors: 0% is the original colors, "
-                    "100% the full effect.");
+        changed |= ImGui::SliderInt("Intensidad vívida", &s.vivid_strength, 0, 100, "%d%%");
+        help_marker("Cuánto se acerca Vívido al efecto máximo: 0% son los colores originales y "
+                    "100% el efecto completo.");
     }
 
-    if (ImGui::BeginCombo("Frame blending", s.blend == Blend::Off ? "Off"
-                                           : s.blend == Blend::Mix ? "Blend two frames"
-                                                                   : "LCD ghosting")) {
-        const char* labels[] = {"Off", "Blend two frames", "LCD ghosting"};
+    if (ImGui::BeginCombo("Mezcla de fotogramas", s.blend == Blend::Off ? "Desactivada"
+                                           : s.blend == Blend::Mix ? "Mezclar dos fotogramas"
+                                                                   : "Efecto fantasma LCD")) {
+        const char* labels[] = {"Desactivada", "Mezclar dos fotogramas", "Efecto fantasma LCD"};
         for (int i = 0; i < int(Blend::Count); ++i)
             if (ImGui::Selectable(labels[i], int(s.blend) == i)) {
                 s.blend = Blend(i);
@@ -196,50 +192,49 @@ void display_tab(Config& config) {
             }
         ImGui::EndCombo();
     }
-    help_marker("GBA games flicker some sprites every other frame on purpose, counting on the "
-                "slow GBA screen to smooth it out. Blending averages frames to match. LCD "
-                "ghosting also leaves short trails like the real screen.");
+    help_marker("Algunos juegos de GBA hacen parpadear sprites en fotogramas alternos aprovechando "
+                "la pantalla lenta de la consola. Mezclar promedia dos fotogramas. El efecto fantasma "
+                "LCD deja una estela corta como la pantalla real.");
 
-    const char* filter_labels[] = {"Off", "xBRZ", "HQx", "Bilinear"};
+    const char* filter_labels[] = {"Desactivado", "xBRZ", "HQx", "Bilineal"};
     int filter = int(s.filter);
-    if (ImGui::Combo("Smoothing filter", &filter, filter_labels, int(Filter::Count))) {
+    if (ImGui::Combo("Filtro de suavizado", &filter, filter_labels, int(Filter::Count))) {
         s.filter = Filter(filter);
         if (s.filter != Filter::Off) s.overlay = Overlay::None;  // the two don't combine
         changed = true;
     }
-    help_marker("Rounds off the jagged steps on curves and diagonal edges while keeping the "
-                "picture sharp, for a smoother, painted look. xBRZ keeps more fine detail; HQx is "
-                "softer. Bilinear evenly blurs the pixels for a soft look. Off shows the original pixels. Turning a filter on turns the screen "
-                "overlay off, since the two don't work together.");
+    help_marker("Suaviza los bordes escalonados en curvas y diagonales. xBRZ conserva más detalle fino; "
+                "HQx es más suave; Bilineal difumina ligeramente los píxeles. Desactivado muestra los "
+                "píxeles originales. Activar un filtro desactiva la superposición de pantalla.");
 
-    const char* overlay_labels[] = {"None", "Pixel grid", "LCD subpixels", "Scanlines"};
+    const char* overlay_labels[] = {"Ninguna", "Rejilla de píxeles", "Subpíxeles LCD", "Líneas de escaneo"};
     int ov = int(s.overlay);
-    if (ImGui::Combo("Screen overlay", &ov, overlay_labels, int(Overlay::Count))) {
+    if (ImGui::Combo("Superposición de pantalla", &ov, overlay_labels, int(Overlay::Count))) {
         s.overlay = Overlay(ov);
         if (s.overlay != Overlay::None) s.filter = Filter::Off;  // the two don't combine
         changed = true;
     }
-    help_marker("Pixel grid draws thin lines between pixels like the GBA's visible pixel gaps. "
-                "LCD subpixels adds red, green and blue stripes. Overlays need at least 2x "
-                "scaling (3x for subpixels). Turning an overlay on turns the smoothing filter off.");
+    help_marker("Rejilla de píxeles dibuja líneas finas entre píxeles como en una GBA real. "
+                "Subpíxeles LCD añade franjas RGB. Requieren al menos escala 2x (3x para subpíxeles). "
+                "Activar una superposición desactiva el filtro de suavizado.");
     ImGui::BeginDisabled(s.overlay == Overlay::None);
-    changed |= ImGui::SliderInt("Overlay strength", &s.overlay_strength, 0, 100, "%d%%");
+    changed |= ImGui::SliderInt("Intensidad de superposición", &s.overlay_strength, 0, 100, "%d%%");
     ImGui::EndDisabled();
 
     if (changed) store(s, [&](const std::string& k, const std::string& v) { config.set(k, v); });
 
     // Messages drawn over the game. Warnings and errors always show.
-    theme::section("On-screen messages");
+    theme::section("Mensajes en pantalla");
     bool osd_startup = config.get_bool("osd.startup", true);
-    if (theme::toggle("Startup hint", &osd_startup)) config.set_bool("osd.startup", osd_startup);
-    help_marker("The \"F1 or Esc: settings menu\" reminder shown for a few seconds when the game starts.");
+    if (theme::toggle("Aviso al iniciar", &osd_startup)) config.set_bool("osd.startup", osd_startup);
+    help_marker("El recordatorio \"F1 or Esc: settings menu\" que aparece unos segundos al iniciar el juego.");
     bool osd_controller = config.get_bool("osd.controller", true);
-    if (theme::toggle("Controller connected", &osd_controller)) config.set_bool("osd.controller", osd_controller);
-    help_marker("The message when a controller is connected or disconnected.");
+    if (theme::toggle("Mando conectado", &osd_controller)) config.set_bool("osd.controller", osd_controller);
+    help_marker("El mensaje que aparece al conectar o desconectar un mando.");
     bool osd_states = config.get_bool("osd.states", true);
-    if (theme::toggle("Save and load", &osd_states)) config.set_bool("osd.states", osd_states);
-    help_marker("The notice with a thumbnail after saving or loading a state, or changing the save "
-                "state slot. Problems, like a full or empty slot, always show.");
+    if (theme::toggle("Guardar y cargar", &osd_states)) config.set_bool("osd.states", osd_states);
+    help_marker("La notificación con miniatura al guardar/cargar un estado o cambiar de ranura. "
+                "Los avisos de error siempre se muestran.");
 
 }
 
@@ -251,7 +246,7 @@ enum class CellAction { None, Rebind, Clear };
 
 std::string remap_prompt_for(Source src) {
     (void)src;
-    return "Press any key...";
+    return "Pulsa una tecla...";
 }
 
 bool begin_bindings_table(const char* id, const char* first, float first_width) {
@@ -259,8 +254,8 @@ bool begin_bindings_table(const char* id, const char* first, float first_width) 
                                       ImGuiTableFlags_PadOuterX))
         return false;
     ImGui::TableSetupColumn(first, ImGuiTableColumnFlags_WidthFixed, std::max(first_width, 110.0f));
-    ImGui::TableSetupColumn("Keyboard / Mouse");
-    ImGui::TableSetupColumn("Controller");
+    ImGui::TableSetupColumn("Teclado / Ratón");
+    ImGui::TableSetupColumn("Mando");
     // Plain text headers: TableHeadersRow makes them focusable, which gets in the way of
     // keyboard and controller navigation.
     ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
@@ -294,21 +289,21 @@ CellAction binding_cell(input::Manager& in, Source src, bool waiting, const std:
 
 // Game volume: a plain gain on the output stream (no filtering), saved as audio.volume (0-100).
 void sound_tab(Config& config) {
-    theme::section("Volume");
+    theme::section("Volumen");
     int volume = std::clamp(config.get_int("audio.volume", 100), 0, 100);
-    if (ImGui::SliderInt("Game volume", &volume, 0, 100, volume == 0 ? "Muted" : "%d%%", ImGuiSliderFlags_AlwaysClamp))
+    if (ImGui::SliderInt("Volumen del juego", &volume, 0, 100, volume == 0 ? "Silenciado" : "%d%%", ImGuiSliderFlags_AlwaysClamp))
         config.set_int("audio.volume", volume);
-    help_marker("How loud the game is, from muted to full volume. Your system volume still "
-                "applies on top. Select the slider and press Enter or A, then Left and Right, "
-                "to change it with the keyboard or a controller.");
+    help_marker("Qué tan fuerte suena el juego, desde silencio hasta el volumen máximo. El volumen "
+                "del sistema se aplica encima. Selecciona la barra y pulsa Enter o A, luego Izquierda "
+                "y Derecha para ajustarlo.");
 }
 
 // Controller rumble: input.rumble (on/off) and input.rumble_strength (percent). The game's events
 // come from app/rumble.h; the host scales every pulse by the strength.
 void rumble_section(input::Manager& in, Config& config) {
-    theme::section("Rumble");
+    theme::section("Vibración");
     bool on = config.get_bool("input.rumble", rumble::kDefaultOn);
-    if (theme::toggle("Controller rumble", &on)) {
+    if (theme::toggle("Vibración del mando", &on)) {
         config.set_bool("input.rumble", on);
         if (!on) in.stop_rumble();
     }
@@ -316,34 +311,34 @@ void rumble_section(input::Manager& in, Config& config) {
     ImGui::BeginDisabled(!on);
     int strength = std::clamp(config.get_int("input.rumble_strength", rumble::kDefaultStrength),
                               rumble::kMinStrength, 100);
-    if (ImGui::SliderInt("Rumble strength", &strength, rumble::kMinStrength, 100, "%d%%",
+    if (ImGui::SliderInt("Intensidad de vibración", &strength, rumble::kMinStrength, 100, "%d%%",
                          ImGuiSliderFlags_AlwaysClamp))
         config.set_int("input.rumble_strength", strength);
-    help_marker("How hard the controller shakes. Select the slider and press Enter or A, then Left "
-                "and Right, to change it with the keyboard or a controller.");
-    if (ImGui::Button("Test rumble"))
+    help_marker("Qué tan fuerte vibra el mando. Selecciona la barra y pulsa Enter o A, luego Izquierda "
+                "y Derecha para ajustarlo.");
+    if (ImGui::Button("Probar vibración"))
         in.rumble(rumble::motor(0.95f, strength), rumble::motor(0.55f, strength), 300);  // a heavy hit
     if (in.gamepad_count() == 0) {
         ImGui::SameLine();
-        ImGui::TextDisabled("No controller connected");
+        ImGui::TextDisabled("No hay ningún mando conectado");
     }
     ImGui::EndDisabled();
 }
 
 void controls_tab(input::Manager& in, Config& config) {
     const Button waiting = in.remap_target();
-    theme::section("Buttons");
+    theme::section("Botones");
 
-    ImGui::TextWrapped("Select a binding and press Enter, A or click it, then press the new key "
-                       "or controller button. Keyboard and controller bindings are kept apart, so "
-                       "both keep working. Delete (Backspace) or X on a controller clears one.");
-    ImGui::Text("Controllers connected: %d", in.gamepad_count());
-    help_marker("Any button your controller reports can be bound, including paddles, back "
-                "buttons and extra buttons. Mouse buttons 4 and 5 go in the keyboard column. "
-                "Buttons remapped by Steam Input or another remapper work as whatever they send.");
+    ImGui::TextWrapped("Selecciona una asignación y pulsa Enter, A o haz clic, luego pulsa la nueva "
+                       "tecla o botón del mando. Teclado y mando se guardan por separado. Supr (Retroceso) "
+                       "o X en el mando borra la asignación.");
+    ImGui::Text("Mandos conectados: %d", in.gamepad_count());
+    help_marker("Puedes asignar cualquier botón que reporte tu mando, incluyendo palancas o botones "
+                "traseros. Los botones 4 y 5 del ratón van en la columna de teclado. Los botones "
+                "reasignados por Steam Input u otro programa funcionan según lo que envíen.");
     ImGui::Spacing();
 
-    if (begin_bindings_table("bindings", "GBA button", ImGui::CalcTextSize("GBA button").x)) {
+    if (begin_bindings_table("bindings", "Botón GBA", ImGui::CalcTextSize("Botón GBA").x)) {
         static constexpr Button kOrder[] = {Button::Up, Button::Down, Button::Left, Button::Right,
                                             Button::A,  Button::B,    Button::L,    Button::R,
                                             Button::Start, Button::Select};
@@ -368,17 +363,16 @@ void controls_tab(input::Manager& in, Config& config) {
     }
 
     ImGui::Spacing();
-    theme::section("Extra controls");
-    ImGui::TextWrapped("Optional buttons for things the GBA does with held buttons. They start "
-                       "unbound, and are a good use for paddles, back buttons and other extras.");
-    ImGui::TextDisabled("How they work");
-    help_marker("Missile toggle: press once to arm missiles and again to go back to the beam, "
-                "instead of holding R. In morph ball it arms power bombs, like holding R.\n\n"
-                "Aim diagonally up / down: hold to aim, instead of holding L (and L + Down).\n\n"
-                "Morph Ball: press once to morph (on the ground, once you have the Morph Ball) and "
-                "again to stand back up, instead of pressing Down twice and Up.");
+    theme::section("Controles extra");
+    ImGui::TextWrapped("Botones opcionales para acciones que en GBA requieren mantener botones. "
+                       "Empiezan sin asignar y son ideales para palancas o botones adicionales.");
+    ImGui::TextDisabled("Cómo funcionan");
+    help_marker("Alternar misiles: pulsa una vez para equipar misiles y otra para volver al rayo, "
+                "en lugar de mantener R. En Morfosfera equipa bombas de energía.\n\n"
+                "Apuntar en diagonal arriba / abajo: mantén pulsado para apuntar.\n\n"
+                "Morfosfera: pulsa una vez para transformarte (si ya la tienes) y otra para levantarte.");
     const input::Action act_waiting = in.action_remap_target();
-    if (begin_bindings_table("actions", "Action", ImGui::CalcTextSize(input::name(input::Action::AimDown)).x)) {
+    if (begin_bindings_table("actions", "Acción", ImGui::CalcTextSize(input::name(input::Action::AimDown)).x)) {
         for (int i = 0; i < input::kActionCount; ++i) {
             const auto a = input::Action(i);
             ImGui::PushID(300 + i);
@@ -401,12 +395,12 @@ void controls_tab(input::Manager& in, Config& config) {
     }
     {
         bool stick = config.get_bool("input.right_stick_aim", in.config().right_stick_aim);
-        if (theme::toggle("Right stick aims diagonally", &stick)) {
+        if (theme::toggle("El stick derecho apunta en diagonal", &stick)) {
             config.set_bool("input.right_stick_aim", stick);
             in.reload();
         }
-        help_marker("Push the right stick up or down to aim diagonally up or down. Leave it off "
-                    "if you bound the right stick to GBA buttons.");
+        help_marker("Mueve el stick derecho arriba o abajo para apuntar en diagonal. Déjalo desactivado "
+                    "si asignaste el stick derecho a botones de GBA.");
     }
 
     ImGui::Spacing();
@@ -417,24 +411,23 @@ void controls_tab(input::Manager& in, Config& config) {
     {
         const input::TurboSettings& t = in.config().turbo;
         bool on = config.get_bool("input.turbo", t.enabled);
-        if (theme::toggle("Turbo buttons", &on)) {
+        if (theme::toggle("Botones turbo", &on)) {
             config.set_bool("input.turbo", on);
             in.reload();
         }
-        help_marker("While you hold a turbo button, the game sees it pressed over and over. "
-                    "Handy for rapid fire, but turn it off for a button you need to hold, "
-                    "such as B to inhale.");
+        help_marker("Mientras mantienes pulsado un botón turbo, se repite rápidamente. "
+                    "Útil para disparo rápido; desactívalo si necesitas mantenerlo pulsado.");
         ImGui::BeginDisabled(!on);
         int rate = std::clamp(config.get_int("input.turbo.rate", t.rate), input::kTurboMinRate,
                               input::kTurboMaxRate);
-        if (ImGui::SliderInt("Turbo rate", &rate, input::kTurboMinRate, input::kTurboMaxRate,
-                             rate == 1 ? "%d press per second" : "%d presses per second",
+        if (ImGui::SliderInt("Velocidad turbo", &rate, input::kTurboMinRate, input::kTurboMaxRate,
+                             rate == 1 ? "%d pulsación/s" : "%d pulsaciones/s",
                              ImGuiSliderFlags_AlwaysClamp)) {
             config.set("input.turbo.rate", std::to_string(rate));
             in.reload();
         }
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("Turbo on:");
+        ImGui::TextUnformatted("Turbo en:");
         static constexpr Button kTurboButtons[] = {Button::A, Button::B, Button::L, Button::R};
         std::uint16_t mask = t.buttons;
         bool mask_changed = false;
@@ -457,32 +450,29 @@ void controls_tab(input::Manager& in, Config& config) {
     }
 
     ImGui::Spacing();
-    theme::section("Fast forward and rewind");
-    ImGui::TextWrapped("Hold Tab (or click the right stick) to fast forward, and hold ` (the key "
-                       "above Tab, or click the left stick) to rewind. Change the buttons under "
-                       "Shortcuts below.");
+    theme::section("Avance rápido y rebobinado");
+    ImGui::TextWrapped("Mantén Tab (o pulsa el stick derecho) para avanzar rápido, y mantén ` "
+                       "(o pulsa el stick izquierdo) para rebobinar. Cambia los botones abajo en Atajos.");
     {
         const char* speeds[] = {"2x", "4x"};
         int speed = config.get_int("speed.fast_forward", 2) >= 4 ? 1 : 0;
-        if (ImGui::Combo("Fast forward speed", &speed, speeds, 2))
+        if (ImGui::Combo("Velocidad de avance rápido", &speed, speeds, 2))
             config.set("speed.fast_forward", speed ? "4" : "2");
         bool sound = config.get_bool("speed.fast_forward_sound", false);
-        if (theme::toggle("Sound while fast forwarding", &sound)) config.set_bool("speed.fast_forward_sound", sound);
-        help_marker("Off: fast forward is silent. On: the game's sound plays faster along "
-                    "with the game.");
+        if (theme::toggle("Sonido al avanzar rápido", &sound)) config.set_bool("speed.fast_forward_sound", sound);
+        help_marker("Desactivado: avance rápido en silencio. Activado: el audio se acelera junto con el juego.");
         bool rewind = config.get_bool("rewind.enabled", true);
-        if (theme::toggle("Rewind", &rewind)) config.set_bool("rewind.enabled", rewind);
-        help_marker("Keeps the last 10 seconds of play so you can step back, at twice normal "
-                    "speed. Rewind is off in RetroAchievements hardcore mode, like save states and "
-                    "cheats.");
+        if (theme::toggle("Rebobinar", &rewind)) config.set_bool("rewind.enabled", rewind);
+        help_marker("Guarda los últimos 10 segundos de juego para retroceder al doble de velocidad. "
+                    "Se desactiva en el modo hardcore de RetroAchievements.");
     }
 
     ImGui::Spacing();
-    theme::section("Shortcuts");
-    ImGui::TextWrapped("For a controller shortcut, hold the buttons together (up to two) and "
-                       "let go. F1, F11 and Esc are kept for the menu and fullscreen.");
+    theme::section("Atajos");
+    ImGui::TextWrapped("Para un atajo de mando, mantén los botones juntos (hasta dos) y suéltalos. "
+                       "F1, F11 y Esc se reservan para el menú y pantalla completa.");
     const input::Hotkey hk_waiting = in.hotkey_remap_target();
-    if (begin_bindings_table("shortcuts", "Action", ImGui::CalcTextSize(input::name(input::Hotkey::FastForwardToggle)).x)) {
+    if (begin_bindings_table("shortcuts", "Acción", ImGui::CalcTextSize(input::name(input::Hotkey::FastForwardToggle)).x)) {
         for (int i = 0; i < input::kHotkeyCount; ++i) {
             const auto h = input::Hotkey(i);
             ImGui::PushID(100 + i);
@@ -507,21 +497,21 @@ void controls_tab(input::Manager& in, Config& config) {
 
     ImGui::Spacing();
     ImGui::BeginDisabled(in.remapping());
-    if (ImGui::Button("Rebind all")) in.start_remap();
+    if (ImGui::Button("Reasignar todo")) in.start_remap();
     ImGui::SameLine();
-    if (ImGui::Button("Reset to defaults")) in.reset_to_defaults();
+    if (ImGui::Button("Restaurar valores por defecto")) in.reset_to_defaults();
     ImGui::EndDisabled();
     if (in.remapping()) {
         ImGui::SameLine();
-        if (ImGui::Button("Cancel")) in.cancel_remap();
+        if (ImGui::Button("Cancelar")) in.cancel_remap();
     }
 
     int dz = config.get_int("input.deadzone", in.config().deadzone_percent);
-    if (ImGui::SliderInt("Stick dead zone", &dz, 5, 95, "%d%%")) {
+    if (ImGui::SliderInt("Zona muerta del stick", &dz, 5, 95, "%d%%")) {
         config.set("input.deadzone", std::to_string(dz));
         in.reload();
     }
-    help_marker("How far a stick or trigger must move before it counts as a press.");
+    help_marker("Cuánto debe moverse un stick o gatillo para registrarse como pulsación.");
 
 }
 }  // namespace
@@ -576,17 +566,31 @@ struct Page {
     std::function<void()> draw;
 };
 
+// Visible Spanish label for internal page names.
+const char* page_label(const std::string& name) {
+    if (name == "Game") return "Juego";
+    if (name == "Display") return "Pantalla";
+    if (name == "Sound") return "Sonido";
+    if (name == "Controls") return "Controles";
+    if (name == "States") return "Estados";
+    if (name == "Cheats/Mods" || name == "Cheats") return "Trucos / Mods";
+    if (name == "Achievements") return "Logros";
+    if (name == "Updates") return "Actualizaciones";
+    if (name == "About") return "Acerca de";
+    return name.c_str();
+}
+
 // The line under each page title.
 const char* default_description(const std::string& name) {
-    if (name == "Game") return "Your game file, how it starts, and shortcuts.";
-    if (name == "Display") return "How the game is drawn on your screen.";
-    if (name == "Sound") return "How loud the game is.";
-    if (name == "Controls") return "Keyboard and controller buttons, rumble, turbo, fast forward and shortcuts.";
-    if (name == "States") return "Save states: save and load anywhere.";
-    if (name == "Cheats/Mods" || name == "Cheats") return "Optional changes to the game.";
-    if (name == "Achievements") return "RetroAchievements sign-in and progress.";
-    if (name == "Updates") return "Your version and new releases.";
-    if (name == "About") return "Version, credits and licenses.";
+    if (name == "Game") return "Tu archivo del juego, inicio y accesos directos.";
+    if (name == "Display") return "Cómo se dibuja el juego en tu pantalla.";
+    if (name == "Sound") return "Volumen del juego.";
+    if (name == "Controls") return "Botones de teclado y mando, vibración, turbo, avance rápido y atajos.";
+    if (name == "States") return "Estados guardados: guarda y carga en cualquier momento.";
+    if (name == "Cheats/Mods" || name == "Cheats") return "Cambios opcionales para el juego.";
+    if (name == "Achievements") return "Inicio de sesión y progreso de RetroAchievements.";
+    if (name == "Updates") return "Tu versión y nuevas publicaciones.";
+    if (name == "About") return "Versión, créditos y licencias.";
     return "";
 }
 
@@ -629,7 +633,7 @@ void draw_page(PanelState& st, const Page& page) {
     if (pane) {
         ImGui::SetCursorPos(ImVec2(kPadX, kPadTop));
         ImGui::PushFont(theme::font_title());
-        ImGui::TextUnformatted((page.name + " Settings").c_str());
+        ImGui::TextUnformatted(page_label(page.name));
         ImGui::PopFont();
         if (!page.description.empty()) {
             ImGui::SetCursorPosX(kPadX);
@@ -850,12 +854,12 @@ void draw_options_menu(metrofuse::Config& config) {
             const float sub_h = std::min(item_h, 30.0f);
 
             // In game the top entry resumes play; opened from the launcher it just closes the menu.
-            if (st.on_quit ? nav_item("Resume game", false, item_h, METROFUSE_ICON_PLAY)
-                           : nav_item("Close", false, item_h, METROFUSE_ICON_X))
+            if (st.on_quit ? nav_item("Reanudar partida", false, item_h, METROFUSE_ICON_PLAY)
+                           : nav_item("Cerrar", false, item_h, METROFUSE_ICON_X))
                 open = false;
             if (ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus();
             ImGui::Dummy(ImVec2(0, 8.0f));
-            if (nav_item("Settings", false, item_h, METROFUSE_ICON_SETTINGS) && !pages.empty())
+            if (nav_item("Ajustes", false, item_h, METROFUSE_ICON_SETTINGS) && !pages.empty())
                 st.current_tab = pages.front().name;
             // Pages, indented behind a vertical rule under the Settings icon.
             const float rule_x = 12.0f + ImGui::CalcTextSize(METROFUSE_ICON_SETTINGS).x * 0.5f;
@@ -864,14 +868,14 @@ void draw_options_menu(metrofuse::Config& config) {
             const ImVec2 rule_top = ImGui::GetCursorScreenPos();
             ImGui::Indent(indent);
             for (const Page& p : pages) {
-                if (nav_item(p.name.c_str(), p.name == st.current_tab, sub_h, nullptr, true, p.name)) st.current_tab = p.name;
+                if (nav_item(page_label(p.name), p.name == st.current_tab, sub_h, nullptr, true, p.name)) st.current_tab = p.name;
             }
             ImGui::Unindent(indent);
             const float rule_bottom = ImGui::GetCursorScreenPos().y - style.ItemSpacing.y;
             dl->AddRectFilled(ImVec2(rule_top.x + rule_x - 1.0f, rule_top.y), ImVec2(rule_top.x + rule_x + 1.0f, rule_bottom),
                               theme::u32(c.line), 1.0f);
             ImGui::Dummy(ImVec2(0, 8.0f));
-            if (st.on_quit && nav_item("Quit to launcher", false, item_h, METROFUSE_ICON_LOG_OUT)) {
+            if (st.on_quit && nav_item("Salir al lanzador", false, item_h, METROFUSE_ICON_LOG_OUT)) {
                 open = false;
                 st.on_quit();
             }
@@ -879,7 +883,7 @@ void draw_options_menu(metrofuse::Config& config) {
                 ImGui::SetCursorPosY(wh - hint_h);
                 ImGui::SetCursorPosX(14.0f + 12.0f);
                 if (st.small_font) ImGui::PushFont(st.small_font);
-                ImGui::TextColored(c.ink_faint, "F1 or Esc closes this menu");
+                ImGui::TextColored(c.ink_faint, "F1 o Esc cierra este menú");
                 if (st.small_font) ImGui::PopFont();
             }
         }

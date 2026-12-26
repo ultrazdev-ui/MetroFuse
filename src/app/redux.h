@@ -83,15 +83,15 @@ inline constexpr Patch kFastDoors[] = {
 }  // namespace detail
 
 inline constexpr Tweak kTweaks[] = {
-    {"skip_intro", "Skip the opening with START", "Press START during the new-file intro to jump to the start of the game.", Kind::Host, {}},
-    {"fast_text", "Fast text", "Messages and Adam's briefings scroll at full speed without holding A.", Kind::Rom, detail::kFastText},
-    {"fast_doors", "Faster door transitions", "Rooms scroll in twice as fast when you go through a door.", Kind::Rom, detail::kFastDoors},
-    {"fast_elevators", "Faster elevators", "Elevators move twice as fast.", Kind::Rom, detail::kFastElevators},
-    {"pause_list_timer", "Item counts and timer on the map", "The pause map shows collected tanks and play time on a first playthrough.", Kind::Rom, detail::kPauseListTimer},
-    {"accurate_clock", "Accurate in-game clock", "A second is 60 frames, so the clock matches real time.", Kind::Rom, detail::kAccurateClock},
-    {"charge_normal_beam", "Chargeable starting beam", "Hold B to charge the beam before you find the Charge Beam.", Kind::Rom, detail::kChargeNormalBeam},
-    {"morph_idle", "Morph Ball rests when still", "The Morph Ball only rolls while it is moving.", Kind::Host, {}},
-    {"no_low_health_alarm", "No low health alarm", "Turns off the beeping when energy is low.", Kind::Rom, detail::kLowHealthAlarm},
+    {"skip_intro", "Saltar la intro con START", "Pulsa START durante la intro de nueva partida para empezar directamente.", Kind::Host, {}},
+    {"fast_text", "Texto rápido", "Los mensajes y sesiones de Adam avanzan rápido sin mantener A.", Kind::Rom, detail::kFastText},
+    {"fast_doors", "Puertas más rápidas", "Las salas se desplazan el doble de rápido al cruzar una puerta.", Kind::Rom, detail::kFastDoors},
+    {"fast_elevators", "Ascensores más rápidos", "Los ascensores se mueven el doble de rápido.", Kind::Rom, detail::kFastElevators},
+    {"pause_list_timer", "Objetos y reloj en el mapa", "El mapa de pausa muestra los tanques y el tiempo en la primera partida.", Kind::Rom, detail::kPauseListTimer},
+    {"accurate_clock", "Reloj preciso", "Un segundo dura 60 fotogramas para coincidir con el tiempo real.", Kind::Rom, detail::kAccurateClock},
+    {"charge_normal_beam", "Rayo inicial cargable", "Mantén B para cargar el rayo antes de conseguir el Rayo Recarga.", Kind::Rom, detail::kChargeNormalBeam},
+    {"morph_idle", "Morfosfera quieta en reposo", "La Morfosfera solo gira mientras está en movimiento.", Kind::Host, {}},
+    {"no_low_health_alarm", "Sin alarma de energía baja", "Desactiva el pitido cuando la energía está baja.", Kind::Rom, detail::kLowHealthAlarm},
 };
 inline constexpr std::size_t kTweakCount = sizeof(kTweaks) / sizeof(kTweaks[0]);
 

@@ -45,19 +45,23 @@ void join(std::string& to, const std::string& what) {
 }
 }  // namespace
 
-void canonical_header(std::uint8_t (&h)[32]) {
+void canonical_header(const game::SupportedRelease& release, std::uint8_t (&h)[32]) {
     for (auto& b : h) b = 0;
     auto put = [&](std::size_t off, const char* s, std::size_t n) {
         for (std::size_t i = 0; i < n && s[i]; ++i) h[off + i] = std::uint8_t(s[i]);
     };
-    put(0x00, game::kHeaderTitle, 12);
-    put(0x0C, game::kGameCode, 4);
-    put(0x10, game::kMakerCode, 2);
+    put(0x00, release.header_title, 12);
+    put(0x0C, release.game_code, 4);
+    put(0x10, release.maker_code, 2);
     h[0x12] = 0x96;  // fixed value
-    h[0x1C] = std::uint8_t(game::kRevision);
+    h[0x1C] = std::uint8_t(release.revision);
     std::uint8_t chk = 0;
     for (std::size_t i = 0x00; i <= 0x1C; ++i) chk = std::uint8_t(chk - h[i]);
     h[0x1D] = std::uint8_t(chk - 0x19);
+}
+
+void canonical_header(std::uint8_t (&h)[32]) {
+    canonical_header(game::kSupportedReleases[0], h);
 }
 
 DumpFix normalize_dump(const std::vector<std::uint8_t>& raw, const std::string& expected_sha1,
@@ -141,17 +145,22 @@ RomLoadResult load_rom(const fs::path& path) {
     r.rom.file_sha1 = to_hex(sha1(r.rom.data.data(), r.rom.data.size()));
 
     bool cleaned = false;
-    if (*kExpectedSha1) {
+    const game::SupportedRelease* matched_release = nullptr;
+    for (const auto& rel : game::kSupportedReleases) {
+        if (!*rel.expected_sha1) continue;
         std::uint8_t header[32];
-        canonical_header(header);
-        DumpFix fix = normalize_dump(r.rom.data, kExpectedSha1, kExpectedSize, header);
+        canonical_header(rel, header);
+        DumpFix fix = normalize_dump(r.rom.data, rel.expected_sha1, rel.rom_size, header);
         if (fix.matched) {
             r.rom.data = std::move(fix.data);
             r.rom.fixes = std::move(fix.fixes);
+            matched_release = &rel;
             cleaned = true;
-        } else if (has_copier_header(r.rom.data)) {
-            r.rom.data.erase(r.rom.data.begin(), r.rom.data.begin() + 512);  // so the header reads right
+            break;
         }
+    }
+    if (!cleaned && has_copier_header(r.rom.data)) {
+        r.rom.data.erase(r.rom.data.begin(), r.rom.data.begin() + 512);  // so the header reads right
     }
 
     const auto& d = r.rom.data;
@@ -162,7 +171,7 @@ RomLoadResult load_rom(const fs::path& path) {
     h.version = d[0xBC];
     h.checksum = d[0xBD];
     h.checksum_ok = header_valid(d.data());
-    r.rom.sha1 = cleaned ? std::string(kExpectedSha1) : r.rom.file_sha1;
+    r.rom.sha1 = cleaned ? std::string(matched_release->expected_sha1) : r.rom.file_sha1;
 
     if (!cleaned) {
         for (const auto& o : game::kOtherReleases) {
@@ -177,13 +186,22 @@ RomLoadResult load_rom(const fs::path& path) {
         return r;
     }
 
-    if (*kExpectedSha1) {
-        r.rom.hash_matches = cleaned;
+    if (cleaned) {
+        r.rom.hash_matches = true;
+        r.rom.region = matched_release->region;
+        r.rom.title_with_region = matched_release->title_with_region;
     } else {
-        // Fingerprint not pinned yet: fall back to the header so development can start.
-        r.rom.header_only = true;
-        r.rom.hash_matches = h.game_code == game::kGameCode && h.version == game::kRevision &&
-                             d.size() == kExpectedSize;
+        // Check releases without a pinned SHA-1 using the header alone.
+        for (const auto& rel : game::kSupportedReleases) {
+            if (*rel.expected_sha1) continue;
+            if (h.game_code == rel.game_code && h.version == rel.revision && d.size() == rel.rom_size) {
+                r.rom.header_only = true;
+                r.rom.hash_matches = true;
+                r.rom.region = rel.region;
+                r.rom.title_with_region = rel.title_with_region;
+                break;
+            }
+        }
     }
     r.ok = true;
     return r;

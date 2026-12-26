@@ -846,20 +846,20 @@ void App::draw_first_run() {
     ImVec2 ds = ImGui::GetIO().DisplaySize;
     begin_card("##firstrun", ImVec2(std::min(560.0f, ds.x - 40), 0));
     draw_card_logo();
-    theme::centered_text((std::string(game::kTitle) + ", native on your computer").c_str(), theme::font_small(), c.ink_muted);
+    theme::centered_text((std::string(game::kTitle) + ", nativo en tu ordenador").c_str(), theme::font_small(), c.ink_muted);
     ImGui::Dummy(ImVec2(0, 8));
     ImGui::PushTextWrapPos(0);
     ImGui::TextWrapped(
-        "To play, choose your own copy of the game: a ROM file dumped from your cartridge of %s.",
-        game::kTitleWithRegion);
+        "Para jugar, elige tu propia copia del juego: un archivo ROM volcado de tu cartucho de %s (USA o Europa).",
+        game::kTitle);
     ImGui::PushFont(theme::font_small());
-    ImGui::TextColored(c.ink_muted, "MetroFuse only remembers where the file is. It never copies, uploads or changes it.");
+    ImGui::TextColored(c.ink_muted, "MetroFuse solo recuerda dónde está el archivo. Nunca lo copia, sube ni modifica.");
     ImGui::PopFont();
     ImGui::PopTextWrapPos();
     ImGui::Dummy(ImVec2(0, 8));
     float bw = ImGui::GetContentRegionAvail().x;
     bool back = ImGui::IsKeyPressed(ImGuiKey_Backspace, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
-    if (theme::button("Choose ROM...", ImVec2(bw, 50), theme::ButtonKind::Primary, METROFUSE_ICON_FOLDER_OPEN))
+    if (theme::button("Elegir ROM...", ImVec2(bw, 50), theme::ButtonKind::Primary, METROFUSE_ICON_FOLDER_OPEN))
         open_rom_dialog();
     if (ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus();
     if (!rom_error_.empty()) {
@@ -868,7 +868,7 @@ void App::draw_first_run() {
         ImGui::PopTextWrapPos();
     }
     if (back) ImGui::SetKeyboardFocusHere();
-    if (theme::button("Quit", ImVec2(bw, 44), theme::ButtonKind::Outline, METROFUSE_ICON_LOG_OUT)) running_ = false;
+    if (theme::button("Salir", ImVec2(bw, 44), theme::ButtonKind::Outline, METROFUSE_ICON_LOG_OUT)) running_ = false;
     end_card();
 }
 
@@ -876,20 +876,20 @@ namespace {
 std::string time_ago(std::time_t t) {
     const std::time_t now = std::time(nullptr);
     const long long d = t > 0 && now > t ? (long long)(now - t) : 0;
-    auto unit = [](long long n, const char* one) {
-        return std::to_string(n) + " " + one + (n == 1 ? "" : "s") + " ago";
+    auto unit = [](long long n, const char* one, const char* many) {
+        return "hace " + std::to_string(n) + " " + (n == 1 ? one : many);
     };
-    if (d < 60) return "just now";
-    if (d < 3600) return unit(d / 60, "minute");
-    if (d < 86400) return unit(d / 3600, "hour");
-    return unit(d / 86400, "day");
+    if (d < 60) return "ahora mismo";
+    if (d < 3600) return unit(d / 60, "minuto", "minutos");
+    if (d < 86400) return unit(d / 3600, "hora", "horas");
+    return unit(d / 86400, "día", "días");
 }
 }  // namespace
 
 // "What's new": after an update, the notes for the versions this player has not seen yet
 // (WHATSNEW.md, compiled in). Closed with the X, Esc or B; it then stays closed until the next update.
 void App::draw_whats_new() {
-    static const std::string title = "What's new in MetroFuse " METROFUSE_VERSION;
+    static const std::string title = "Novedades en MetroFuse " METROFUSE_VERSION;
     const char* kTitle = title.c_str();
     if (!whats_new_checked_) {
         whats_new_checked_ = true;
@@ -976,7 +976,9 @@ void App::draw_launcher() {
     ImVec2 ds = ImGui::GetIO().DisplaySize;
     begin_card("##launcher", ImVec2(std::min(460.0f, ds.x - 40), 0));
     draw_card_logo();
-    theme::centered_text(game::kTitleWithRegion, theme::font_small(), c.ink_muted);
+    theme::centered_text(rom_.ok && !rom_.rom.title_with_region.empty() ? rom_.rom.title_with_region.c_str()
+                                                                         : game::kTitleWithRegion,
+                         theme::font_small(), c.ink_muted);
     ImGui::Dummy(ImVec2(0, 6));
 
     const ImGuiStyle& style = ImGui::GetStyle();
@@ -991,28 +993,28 @@ void App::draw_launcher() {
     const states::SlotInfo* latest_info = latest > 0 ? &store_->info(latest) : nullptr;
     bool has_latest = latest_info != nullptr;
     if (game_ && game_paused_) {
-        if (theme::button("Resume", ImVec2(bw, 50), ButtonKind::Primary, METROFUSE_ICON_PLAY)) start_game();
+        if (theme::button("Reanudar", ImVec2(bw, 50), ButtonKind::Primary, METROFUSE_ICON_PLAY)) start_game();
         if (focus_main) ImGui::SetItemDefaultFocus();
-        if (theme::button("Restart", ImVec2(bw, 44), ButtonKind::Outline, METROFUSE_ICON_RESTART)) {
+        if (theme::button("Reiniciar", ImVec2(bw, 44), ButtonKind::Outline, METROFUSE_ICON_RESTART)) {
             game_->flush_save();
             game_.reset();
             start_game();
         }
     } else if (has_latest) {
-        if (theme::button("Continue", ImVec2(bw, 50), ButtonKind::Primary, METROFUSE_ICON_PLAY))
+        if (theme::button("Continuar", ImVec2(bw, 50), ButtonKind::Primary, METROFUSE_ICON_PLAY))
             load_slot(latest);
         if (focus_main) ImGui::SetItemDefaultFocus();
-        if (theme::button("Play from the title screen", ImVec2(bw, 44), ButtonKind::Outline, METROFUSE_ICON_RESTART))
+        if (theme::button("Jugar desde la pantalla de título", ImVec2(bw, 44), ButtonKind::Outline, METROFUSE_ICON_RESTART))
             start_game();
     } else {
-        if (theme::button("Play", ImVec2(bw, 50), ButtonKind::Primary, METROFUSE_ICON_PLAY)) start_game();
+        if (theme::button("Jugar", ImVec2(bw, 50), ButtonKind::Primary, METROFUSE_ICON_PLAY)) start_game();
         if (focus_main) ImGui::SetItemDefaultFocus();
     }
     // Shortcuts are created from Settings > Game.
-    if (theme::button("Settings", ImVec2(half, 44), ButtonKind::Outline, METROFUSE_ICON_SETTINGS)) set_menu_open(true);
+    if (theme::button("Ajustes", ImVec2(half, 44), ButtonKind::Outline, METROFUSE_ICON_SETTINGS)) set_menu_open(true);
     ImGui::SameLine();
     if (back) ImGui::SetKeyboardFocusHere();
-    if (theme::button("Quit", ImVec2(half, 44), ButtonKind::Outline, METROFUSE_ICON_LOG_OUT)) running_ = false;
+    if (theme::button("Salir", ImVec2(half, 44), ButtonKind::Outline, METROFUSE_ICON_LOG_OUT)) running_ = false;
 
     // Status lines only; the Settings button already says where settings live.
     const bool show_info = !info_.empty() && ImGui::GetTime() < info_until_;
@@ -1040,9 +1042,9 @@ void App::draw_launcher() {
         const float lh = ImGui::GetTextLineHeight();
         dl->AddCircleFilled(ImVec2(q.x + 3, q.y + lh * 0.5f), 3.0f, theme::u32(c.good), 12);
         const ImU32 faint = theme::u32(c.ink_faint);
-        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(q.x + 12, q.y), faint, "ROM verified");
+        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(q.x + 12, q.y), faint, "ROM verificada");
         std::string right = "v" METROFUSE_VERSION;
-        if (has_latest && !(game_ && game_paused_)) right = "Saved " + time_ago(std::time_t(latest_info->saved_at)) + "  ·  " + right;
+        if (has_latest && !(game_ && game_paused_)) right = "Guardado " + time_ago(std::time_t(latest_info->saved_at)) + "  ·  " + right;
         const float rw = ImGui::CalcTextSize(right.c_str()).x;
         dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(q.x + bw - rw, q.y), faint, right.c_str());
         // The line reserves less than its full height: the card's bottom padding plus the font's
@@ -1257,29 +1259,29 @@ void App::draw_states_tab() {
         ImGui::TextUnformatted("Choose your ROM first (Game tab).");
         return;
     }
-    ImGui::TextWrapped("Shortcuts in game: %s. Current: %s. Change them in Controls.", hotkey_hint(true).c_str(),
+    ImGui::TextWrapped("Atajos en el juego: %s. Actual: %s. Cámbialos en Controles.", hotkey_hint(true).c_str(),
                        states::slot_name(slot_).c_str());
     ImGui::BeginDisabled(!store_->can_undo_load() || !game_ || (achievements_ && achievements_->hardcore()));
-    if (ImGui::Button("Undo last load")) {
+    if (ImGui::Button("Deshacer última carga")) {
         std::string err;
         bool ok = store_->undo_load(*game_, &err);
         if (ok) presenter_->reset_history();
         if (ok && achievements_) achievements_->state_loaded();
-        states_msg_ = ok ? "Went back to before the last load." : err;
+        states_msg_ = ok ? "Se volvió al momento anterior a la última carga." : err;
         states_msg_err_ = !ok;
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Show folder")) SDL_OpenURL(file_url(store_->dir()).c_str());
+    if (ImGui::Button("Mostrar carpeta")) SDL_OpenURL(file_url(store_->dir()).c_str());
     ImGui::SameLine();
     ImGui::BeginDisabled(!game_);
-    if (ImGui::Button("Save to new slot")) save_new_slot();
+    if (ImGui::Button("Guardar en nueva ranura")) save_new_slot();
     ImGui::EndDisabled();
     {
         int mode = config_.get_string("states.quick_save", "overwrite") == "new" ? 1 : 0;
-        const char* modes[] = {"Overwrite the current slot", "Save to a new slot each time"};
+        const char* modes[] = {"Sobrescribir la ranura actual", "Guardar en una ranura nueva cada vez"};
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("Save state shortcut:");
+        ImGui::TextUnformatted("Atajo de guardado rápido:");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(300);
         if (ImGui::Combo("##quicksave", &mode, modes, 2))
@@ -1324,7 +1326,7 @@ void App::draw_states_tab() {
         } else {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             dl->AddRectFilled(tp, ImVec2(tp.x + thumb_w, tp.y + thumb_h), theme::u32(c.surface), 10);
-            const char* empty = i.exists ? "Unusable" : "Empty";
+            const char* empty = i.exists ? "Inutilizable" : "Vacía";
             ImVec2 ts = ImGui::CalcTextSize(empty);
             dl->AddText(ImVec2(tp.x + (thumb_w - ts.x) / 2, tp.y + (thumb_h - ts.y) / 2), theme::u32(c.ink_muted), empty);
             ImGui::Dummy(ImVec2(thumb_w, thumb_h));
@@ -1343,9 +1345,9 @@ void App::draw_states_tab() {
             char when[64];
             std::tm tm = local_time(i.saved_at);
             std::strftime(when, sizeof when, "%b %d, %H:%M", &tm);
-            ImGui::TextColored(c.ink_muted, "%s  |  %s played", when, states::format_playtime(i.playtime_frames).c_str());
+            ImGui::TextColored(c.ink_muted, "%s  |  %s jugados", when, states::format_playtime(i.playtime_frames).c_str());
         } else {
-            ImGui::TextColored(i.exists ? c.bad : c.ink_muted, "%s", i.exists ? i.error.c_str() : "No state saved yet");
+            ImGui::TextColored(i.exists ? c.bad : c.ink_muted, "%s", i.exists ? i.error.c_str() : "Sin estado guardado");
         }
         ImGui::PopFont();
         // Save and Load share the row; the more menu is a square button on the right.
@@ -1353,11 +1355,11 @@ void App::draw_states_tab() {
         const float bh = kSlotButtonH, bgap = 6.0f;
         const float bw = std::floor((thumb_w - bh - 2 * bgap) / 2);
         ImGui::BeginDisabled(!game_);
-        if (theme::button("Save", ImVec2(bw, bh), theme::ButtonKind::Outline)) save_slot(slot);
+        if (theme::button("Guardar", ImVec2(bw, bh), theme::ButtonKind::Outline)) save_slot(slot);
         ImGui::EndDisabled();
         ImGui::SameLine(0, bgap);
         ImGui::BeginDisabled(!usable);
-        if (theme::button("Load", ImVec2(bw, bh), theme::ButtonKind::Primary)) {
+        if (theme::button("Cargar", ImVec2(bw, bh), theme::ButtonKind::Primary)) {
             slot_ = slot;
             config_.set_int("states.current_slot", slot_);
             if (load_slot(slot)) set_menu_open(false);  // straight back into the game
@@ -1366,11 +1368,11 @@ void App::draw_states_tab() {
         ImGui::SameLine(0, bgap);
         if (theme::button("...##more", ImVec2(bh, bh), theme::ButtonKind::Outline)) ImGui::OpenPopup("more");
         if (ImGui::BeginPopup("more")) {
-            if (ImGui::MenuItem("Rename...", nullptr, false, usable)) {
+            if (ImGui::MenuItem("Renombrar...", nullptr, false, usable)) {
                 rename_slot_ = slot;
                 std::snprintf(rename_buf_, sizeof rename_buf_, "%s", i.label.c_str());
             }
-            if (ImGui::MenuItem("Export...", nullptr, false, i.exists)) {
+            if (ImGui::MenuItem("Exportar...", nullptr, false, i.exists)) {
                 file_slot_ = slot;
                 static const SDL_DialogFileFilter f[] = {{"MetroFuse save state", "mfst"}};
                 std::string def = (rom_.path.parent_path() / (std::string(game::kFileSafeTitle) + " " + states::slot_name(slot) + ".mfst")).string();
@@ -1382,9 +1384,9 @@ void App::draw_states_tab() {
                     },
                     this, window_, f, 1, def.c_str());
             }
-            if (ImGui::MenuItem("Import into this slot...")) {
+            if (ImGui::MenuItem("Importar en esta ranura...")) {
                 file_slot_ = slot;
-                static const SDL_DialogFileFilter f[] = {{"MetroFuse save state", "mfst"}, {"All files", "*"}};
+                static const SDL_DialogFileFilter f[] = {{"Estado guardado de MetroFuse", "mfst"}, {"Todos los archivos", "*"}};
                 SDL_ShowOpenFileDialog(
                     [](void* self, const char* const* files, int) {
                         auto* app = static_cast<App*>(self);
@@ -1393,7 +1395,7 @@ void App::draw_states_tab() {
                     },
                     this, window_, f, 2, nullptr, false);
             }
-            if (ImGui::MenuItem("Delete...", nullptr, false, i.exists)) delete_slot_ = slot;
+            if (ImGui::MenuItem("Eliminar...", nullptr, false, i.exists)) delete_slot_ = slot;
             ImGui::EndPopup();
         }
         ImGui::EndChild();
@@ -1405,35 +1407,35 @@ void App::draw_states_tab() {
     }
     ImGui::PopStyleVar();  // card gap
 
-    if (rename_slot_ >= 0) { ImGui::OpenPopup("Rename state"); }
-    if (ImGui::BeginPopupModal("Rename state", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("Label for %s:", states::slot_name(rename_slot_).c_str());
+    if (rename_slot_ >= 0) { ImGui::OpenPopup("Renombrar estado"); }
+    if (ImGui::BeginPopupModal("Renombrar estado", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::Text("Nombre para %s:", states::slot_name(rename_slot_).c_str());
         ImGui::SetNextItemWidth(320);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         bool enter = ImGui::InputText("##label", rename_buf_, sizeof rename_buf_, ImGuiInputTextFlags_EnterReturnsTrue);
-        if (ImGui::Button("Save") || enter) {
+        if (ImGui::Button("Guardar") || enter) {
             std::string err;
             if (!store_->rename(rename_slot_, rename_buf_, &err)) { states_msg_ = err; states_msg_err_ = true; }
             rename_slot_ = -1;
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel")) { rename_slot_ = -1; ImGui::CloseCurrentPopup(); }
+        if (ImGui::Button("Cancelar")) { rename_slot_ = -1; ImGui::CloseCurrentPopup(); }
         ImGui::EndPopup();
     }
-    if (delete_slot_ >= 0) { ImGui::OpenPopup("Delete state?"); }
-    if (ImGui::BeginPopupModal("Delete state?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("Delete %s? It is moved to the Trash.", states::slot_name(delete_slot_).c_str());
-        if (ImGui::Button("Delete")) {
+    if (delete_slot_ >= 0) { ImGui::OpenPopup("¿Eliminar estado?"); }
+    if (ImGui::BeginPopupModal("¿Eliminar estado?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::Text("¿Eliminar %s? Se moverá a la Papelera.", states::slot_name(delete_slot_).c_str());
+        if (ImGui::Button("Eliminar")) {
             std::string err;
             bool ok = store_->remove(delete_slot_, &err);
-            states_msg_ = ok ? states::slot_name(delete_slot_) + " moved to the Trash." : err;
+            states_msg_ = ok ? states::slot_name(delete_slot_) + " movido a la Papelera." : err;
             states_msg_err_ = !ok;
             delete_slot_ = -1;
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel")) { delete_slot_ = -1; ImGui::CloseCurrentPopup(); }
+        if (ImGui::Button("Cancelar")) { delete_slot_ = -1; ImGui::CloseCurrentPopup(); }
         ImGui::EndPopup();
     }
 }
@@ -1504,18 +1506,18 @@ void App::export_save(const fs::path& dst) {
 
 void App::draw_save_section() {
     const auto& c = theme::palette();
-    theme::section("Saves");
+    theme::section("Guardados");
     fs::path saves = config_.pref_dir() / "saves";
     ImGui::TextWrapped("%s", saves.string().c_str());
-    if (ImGui::Button("Show save folder")) {
+    if (ImGui::Button("Mostrar carpeta de guardados")) {
         std::error_code ec;
         fs::create_directories(saves, ec);
         SDL_OpenURL(file_url(saves).c_str());
     }
     ImGui::BeginDisabled(!rom_.ok);
-    same_line_if_fits("Import save...");
-    if (ImGui::Button("Import save...")) {
-        static const SDL_DialogFileFilter filters[] = {{"Game saves", "sav;srm;sa1;dsv"}, {"All files", "*"}};
+    same_line_if_fits("Importar guardado...");
+    if (ImGui::Button("Importar guardado...")) {
+        static const SDL_DialogFileFilter filters[] = {{"Guardados de juego", "sav;srm;sa1;dsv"}, {"Todos los archivos", "*"}};
         SDL_ShowOpenFileDialog(
             [](void* self, const char* const* files, int) {
                 auto* app = static_cast<App*>(self);
@@ -1524,9 +1526,9 @@ void App::draw_save_section() {
             },
             this, window_, filters, 2, nullptr, false);
     }
-    same_line_if_fits("Export save...");
-    if (ImGui::Button("Export save...")) {
-        static const SDL_DialogFileFilter filters[] = {{"Game save", "sav"}};
+    same_line_if_fits("Exportar guardado...");
+    if (ImGui::Button("Exportar guardado...")) {
+        static const SDL_DialogFileFilter filters[] = {{"Guardado de juego", "sav"}};
         std::string def = (fs::path(rom_.path).parent_path() / (std::string(game::kFileSafeTitle) + ".sav")).string();
         SDL_ShowSaveFileDialog(
             [](void* self, const char* const* files, int) {
@@ -1536,10 +1538,10 @@ void App::draw_save_section() {
             },
             this, window_, filters, 1, def.c_str());
     }
-    same_line_if_fits("Restore backup...");
-    if (ImGui::Button("Restore backup...")) open_backup_list_ = true;
+    same_line_if_fits("Restaurar copia...");
+    if (ImGui::Button("Restaurar copia...")) open_backup_list_ = true;
     ImGui::EndDisabled();
-    ImGui::TextDisabled("Imports .sav / .srm battery saves from mGBA, VBA-M, RetroArch and others.");
+    ImGui::TextDisabled("Importa guardados .sav / .srm de mGBA, VBA-M, RetroArch y otros.");
     if (!save_msg_.empty()) {
         ImGui::PushTextWrapPos(0);
         ImGui::TextColored(save_msg_error_ ? c.bad : c.good, "%s", save_msg_.c_str());
@@ -1547,25 +1549,25 @@ void App::draw_save_section() {
     }
 
     if (open_save_confirm_) {
-        ImGui::OpenPopup("Replace your save?");
+        ImGui::OpenPopup("¿Reemplazar tu guardado?");
         open_save_confirm_ = false;
     }
-    if (ImGui::BeginPopupModal("Replace your save?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal("¿Reemplazar tu guardado?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         if (pending_save_) {
-            ImGui::Text("Use %s as your save?", pending_save_->source.c_str());
+            ImGui::Text("¿Usar %s como tu guardado?", pending_save_->source.c_str());
             ImGui::TextDisabled("%s", pending_save_->format.c_str());
-            ImGui::TextUnformatted("Your current save is backed up first (the last 10 are kept).");
+            ImGui::TextUnformatted("Se creará una copia de seguridad del guardado actual (se conservan las últimas 10).");
             if (game_)
-                ImGui::TextColored(c.highlight, "Importing restarts the game; unsaved progress is lost.");
+                ImGui::TextColored(c.highlight, "Importar reinicia la partida; el progreso no guardado se perderá.");
             if (!pending_save_->warning.empty()) ImGui::TextColored(c.highlight, "%s", pending_save_->warning.c_str());
         }
         ImGui::Dummy(ImVec2(0, 4));
-        if (ImGui::Button("Replace save")) {
+        if (ImGui::Button("Reemplazar guardado")) {
             apply_pending_save();
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel")) {
+        if (ImGui::Button("Cancelar")) {
             pending_save_.reset();
             ImGui::CloseCurrentPopup();
         }
@@ -1573,13 +1575,13 @@ void App::draw_save_section() {
     }
 
     if (open_backup_list_) {
-        ImGui::OpenPopup("Restore a backup");
+        ImGui::OpenPopup("Restaurar copia de seguridad");
         open_backup_list_ = false;
     }
-    if (ImGui::BeginPopupModal("Restore a backup", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal("Restaurar copia de seguridad", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         fs::path save = current_save_path();
         auto backups = list_backups(save.parent_path() / "backups", save.stem().string());
-        if (backups.empty()) ImGui::TextUnformatted("No backups yet. One is made every time a save is replaced.");
+        if (backups.empty()) ImGui::TextUnformatted("Aún no hay copias de seguridad.");
         for (const auto& b : backups) {
             // <sha1>-YYYYmmdd-HHMMSS.sav -> "YYYY-mm-dd HH:MM:SS"
             std::string n = b.stem().string();
@@ -1598,7 +1600,7 @@ void App::draw_save_section() {
                 ImGui::CloseCurrentPopup();
             }
         }
-        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        if (ImGui::Button("Cancelar")) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 }
@@ -1619,8 +1621,8 @@ void App::update_speed() {
     const bool was_rewinding = rewinding_;
     rewinding_ = rewind_key && rewind_allowed();
     if (rewind_key && !rewind_key_was_held_ && !rewinding_) {
-        presenter_->show_message(cheats_allowed() ? "Rewind is turned off (F1 > Controls)"
-                                                  : "Rewind is off in RetroAchievements hardcore mode",
+        presenter_->show_message(cheats_allowed() ? "Rebobinado desactivado (F1 > Controles)"
+                                                  : "Rebobinado desactivado en modo hardcore de RetroAchievements",
                                  3.0);
     }
     rewind_key_was_held_ = rewind_key;
@@ -1635,8 +1637,8 @@ void App::update_speed() {
         audio_fill_avg_ = -1;
         ff_speed_ = speed;
     }
-    if (rewinding_) presenter_->show_message(rewind_.depth() ? "<< Rewind" : "<< Rewind (no older history)", 0.2);
-    else if (ff_speed_ > 1) presenter_->show_message(">> Fast forward " + std::to_string(ff_speed_) + "x", 0.2);
+    if (rewinding_) presenter_->show_message(rewind_.depth() ? "<< Rebobinar" : "<< Rebobinar (sin historial)", 0.2);
+    else if (ff_speed_ > 1) presenter_->show_message(">> Avance rápido " + std::to_string(ff_speed_) + "x", 0.2);
 }
 
 redux::Flags App::redux_flags() const {
@@ -1648,14 +1650,14 @@ redux::Flags App::redux_flags() const {
 }
 
 void App::draw_cheats_tab(Config& config) {
-    theme::section("Supplies");
+    theme::section("Suministros");
     const bool allowed = cheats_allowed();
     ImGui::BeginDisabled(!allowed);
     struct Toggle { const char* label; const char* key; const char* help; };
     static constexpr Toggle kToggles[] = {
-        {"Unlimited health", "cheats.health", "Energy stays full, so damage never drains it."},
-        {"Unlimited missiles", "cheats.missiles", "Missiles refill as fast as you fire them. Does not unlock them early."},
-        {"Unlimited power bombs", "cheats.power_bombs", "Power bombs refill after each one. Does not unlock them early."},
+        {"Energía infinita", "cheats.health", "La energía se mantiene al máximo para que el daño no la agote."},
+        {"Misiles infinitos", "cheats.missiles", "Los misiles se recargan al dispararlos. No los desbloquea antes de tiempo."},
+        {"Bombas de energía infinitas", "cheats.power_bombs", "Las bombas se recargan tras cada uso. No las desbloquea antes de tiempo."},
     };
     for (const Toggle& t : kToggles) {
         bool on = config.get_bool(t.key, false);
@@ -1669,8 +1671,8 @@ void App::draw_cheats_tab(Config& config) {
     ImGui::EndDisabled();
     ImGui::Dummy(ImVec2(0, 4.0f));
     ImGui::PushFont(theme::font_small());
-    if (!allowed) ImGui::TextDisabled("Cheats and mods are off while RetroAchievements hardcore mode is on.");
-    else ImGui::TextDisabled("Supplies refill up to your current maximum. Cheats stay on until you turn them off.");
+    if (!allowed) ImGui::TextDisabled("Los trucos y mods están desactivados en modo hardcore de RetroAchievements.");
+    else ImGui::TextDisabled("Los suministros se rellenan hasta tu máximo actual. Los trucos siguen activos hasta que los apagues.");
     ImGui::PopFont();
 
     // Redux Mode: one switch for the whole set, with each tweak listed under it. A mixed set shows
@@ -1680,9 +1682,9 @@ void App::draw_cheats_tab(Config& config) {
     ImGui::BeginDisabled(!allowed);
     {
         bool on = config.get_bool("mods.auto_morph", false);
-        if (theme::toggle("Auto Morph Ball", &on)) config.set_bool("mods.auto_morph", on);
+        if (theme::toggle("Morfosfera automática", &on)) config.set_bool("mods.auto_morph", on);
         ImGui::PushFont(theme::font_small());
-        ImGui::TextDisabled("Run into a Morph Ball tunnel and Samus rolls in on her own. Needs the Morph Ball.");
+        ImGui::TextDisabled("Corre hacia un túnel de Morfosfera y Samus rodará sola. Requiere la Morfosfera.");
         ImGui::PopFont();
     }
     ImGui::EndDisabled();
@@ -1698,7 +1700,7 @@ void App::draw_cheats_tab(Config& config) {
     ImGui::BeginDisabled(!allowed || total == 0);
     bool all = total > 0 && on == total;
     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
-    if (theme::toggle("Redux Mode", &all)) {
+    if (theme::toggle("Modo Redux", &all)) {
         const bool value = !(on == total);  // all on -> all off; otherwise turn everything on
         for (std::size_t i = 0; i < redux::kTweakCount; ++i)
             if (redux_ok_[i]) config.set_bool(key(redux::kTweaks[i]), value);
@@ -1706,10 +1708,10 @@ void App::draw_cheats_tab(Config& config) {
     ImGui::PopItemFlag();
     if (mixed) {
         ImGui::SameLine();
-        ImGui::TextColored(theme::palette().highlight, "Custom");
+        ImGui::TextColored(theme::palette().highlight, "Personalizado");
     }
     ImGui::PushFont(theme::font_small());
-    ImGui::TextDisabled("Quality-of-life tweaks for the original game. Change them any time, even mid-game.");
+    ImGui::TextDisabled("Mejoras de calidad de vida para el juego original. Puedes cambiarlas en cualquier momento.");
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0, 2.0f));
     ImGui::Indent();
@@ -1719,7 +1721,7 @@ void App::draw_cheats_tab(Config& config) {
         bool v = redux_ok_[i] && config.get_bool(key(t), false);
         if (theme::toggle(t.label, &v)) config.set_bool(key(t), v);
         ImGui::PushFont(theme::font_small());
-        ImGui::TextDisabled("%s", redux_ok_[i] ? t.help : "Not available for this ROM.");
+        ImGui::TextDisabled("%s", redux_ok_[i] ? t.help : "No disponible para esta ROM.");
         ImGui::PopFont();
         ImGui::EndDisabled();
     }
@@ -1728,8 +1730,8 @@ void App::draw_cheats_tab(Config& config) {
     ImGui::Dummy(ImVec2(0, 4.0f));
     ImGui::PushFont(theme::font_small());
     ImGui::PushTextWrapPos(0);
-    ImGui::TextDisabled("Inspired by Metroid Fusion Redux by ShadowOne333 and the community hacks it collects. "
-                        "These are MetroFuse's own versions for the USA game; no Redux files are used.");
+    ImGui::TextDisabled("Inspirado en Metroid Fusion Redux de ShadowOne333. Estas son versiones propias de MetroFuse "
+                        "para la ROM USA; no se usan archivos de Redux.");
     ImGui::PopTextWrapPos();
     ImGui::PopFont();
 }
@@ -1737,68 +1739,69 @@ void App::draw_cheats_tab(Config& config) {
 void App::draw_game_tab(Config& config) {
     (void)config;
     const auto& c = theme::palette();
-    theme::section("Game ROM");
+    theme::section("ROM del juego");
     if (rom_.ok) {
+        const char* label = rom_.rom.title_with_region.empty() ? game::kTitleWithRegion
+                                                               : rom_.rom.title_with_region.c_str();
         if (rom_.rom.header_only)
-            ImGui::TextColored(c.highlight, "%s, header match (fingerprint not pinned yet)", game::kTitleWithRegion);
+            ImGui::TextColored(c.highlight, "%s, coincidencia de cabecera (huella sin fijar)", label);
         else
-            ImGui::TextColored(c.good, "%s, verified", game::kTitleWithRegion);
+            ImGui::TextColored(c.good, "%s, verificada", label);
         ImGui::PushFont(theme::font_small());
         ImGui::TextColored(c.ink_muted, "%s [%s] rev %u", rom_.rom.header.title.c_str(), rom_.rom.header.game_code.c_str(),
                            unsigned(rom_.rom.header.version));
         ImGui::TextColored(c.ink_muted, "SHA-1 %s", rom_.rom.sha1.c_str());
         ImGui::PushTextWrapPos(0);
         if (!rom_.rom.fixes.empty())
-            ImGui::TextColored(c.ink_muted, "Your file was a different dump of the same cartridge. %s.",
+            ImGui::TextColored(c.ink_muted, "Tu archivo era otro volcado del mismo cartucho. %s.",
                                rom_.rom.fixes.c_str());
         ImGui::TextColored(c.ink_muted, "%s", path_utf8(rom_.path).c_str());
         ImGui::PopTextWrapPos();
         ImGui::PopFont();
     } else {
-        ImGui::TextColored(c.bad, "No ROM chosen");
+        ImGui::TextColored(c.bad, "Ninguna ROM elegida");
     }
-    if (ImGui::Button("Change ROM...")) open_rom_dialog();
+    if (ImGui::Button("Cambiar ROM...")) open_rom_dialog();
     if (!rom_error_.empty()) {
         ImGui::PushTextWrapPos(0);
         ImGui::TextColored(c.bad, "%s", rom_error_.c_str());
         ImGui::PopTextWrapPos();
     }
 
-    theme::section("Startup");
+    theme::section("Inicio");
     bool autoload = config_.get_bool("states.autoload", false);
-    if (theme::toggle("Auto-load save state on launch", &autoload)) config_.set_bool("states.autoload", autoload);
-    ImGui::TextDisabled("Opening MetroFuse goes straight back to where you left off (your most recent save state).");
-    ImGui::TextDisabled("Hold Shift while opening MetroFuse to see this menu instead.");
+    if (theme::toggle("Cargar estado automáticamente al iniciar", &autoload)) config_.set_bool("states.autoload", autoload);
+    ImGui::TextDisabled("Al abrir MetroFuse volverás directamente a tu último estado guardado.");
+    ImGui::TextDisabled("Mantén Shift al abrir MetroFuse para ver este menú.");
 
     draw_save_section();
 
-    theme::section("BIOS (optional)");
+    theme::section("BIOS (opcional)");
     std::string bios = config_.get_file("bios.path");
     if (bios != bios_checked_path_) {  // verify once per change, not every frame
         bios_checked_path_ = bios;
         bios_status_.clear();
         if (!bios.empty() && !load_bios(&bios_status_) && bios_status_.empty())
-            bios_status_ = "The BIOS file could not be read; using the built-in BIOS.";
+            bios_status_ = "No se pudo leer el archivo BIOS; usando la BIOS integrada.";
     }
     if (bios.empty()) {
-        ImGui::TextWrapped("Built-in BIOS. No file is needed.");
+        ImGui::TextWrapped("BIOS integrada. No hace falta ningún archivo.");
     } else {
         ImGui::TextWrapped("%s", bios.c_str());
         if (bios_status_.empty())
-            ImGui::TextColored(c.good, "Retail GBA BIOS verified: the Game Boy logo plays when the game starts, "
-                                       "and the game runs on this BIOS.");
+            ImGui::TextColored(c.good, "BIOS GBA verificada: se mostrará el logo de Game Boy al iniciar.");
         else
             ImGui::TextColored(c.bad, "%s", bios_status_.c_str());
     }
-    if (ImGui::Button(bios.empty() ? "Use a BIOS file..." : "Use the built-in BIOS")) {
+    if (ImGui::Button(bios.empty() ? "Usar archivo BIOS..." : "Usar BIOS integrada")) {
         if (bios.empty()) open_bios_dialog();
         else config_.erase("bios.path");
     }
     ImGui::SameLine();
-    ImGui::TextDisabled("Takes effect the next time the game starts.");
+    ImGui::TextDisabled("Surte efecto la próxima vez que inicies el juego.");
 
-    theme::section("Shortcut");
-    ImGui::TextWrapped("A shortcut starts the game directly, skipping the launcher.");
+    theme::section("Acceso directo");
+    ImGui::TextWrapped("Un acceso directo abre el juego directamente sin pasar por el lanzador.");
     draw_shortcut_controls(false);
 }
 

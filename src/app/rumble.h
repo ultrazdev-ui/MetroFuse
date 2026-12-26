@@ -35,9 +35,9 @@ inline constexpr int kDefaultStrength = 75;
 inline constexpr int kMinStrength = 10;
 // Shown next to the Controller rumble toggle.
 inline constexpr const char* kEventsHelp =
-    "Shakes your controller when Samus is hurt, when the screen shakes (explosions, bosses, "
-    "heavy landings), when a power bomb goes off and, lightly, when she fires a missile. "
-    "Works with controllers that have rumble motors.";
+    "Hace vibrar el mando cuando Samus recibe daño, cuando tiembla la pantalla (explosiones, jefes, "
+    "aterrizajes fuertes), al detonar una bomba de energía, al cargar y disparar el Rayo Recarga y, "
+    "suavemente, al disparar un misil. Funciona con mandos que tengan motores de vibración.";
 
 // ---- Patterns (the same in every port) ----
 //
@@ -119,11 +119,11 @@ constexpr Pattern stronger(const Pattern& a, const Pattern& b) {
 }
 
 namespace patterns {
-inline constexpr int kDrainPriority = 10, kTickPriority = 20, kShakePriority = 40, kHitPriority = 60,
-                     kBombPriority = 80, kDeathPriority = 100;
+inline constexpr int kChargePriority = 5, kDrainPriority = 10, kTickPriority = 20, kShakePriority = 40,
+                     kHitPriority = 60, kBombPriority = 80, kDeathPriority = 100;
 
-inline constexpr Pattern kLightHit{kHitPriority, {{0.30f, 0.65f, 80}}};
-inline constexpr Pattern kHeavyHit{kHitPriority + 5, {{0.95f, 0.55f, 150}, {0.40f, 0.10f, 150}}};
+inline constexpr Pattern kLightHit{kHitPriority, {{0.45f, 0.75f, 120}}};
+inline constexpr Pattern kHeavyHit{kHitPriority + 5, {{0.95f, 0.65f, 170}, {0.45f, 0.15f, 150}}};
 inline constexpr Pattern kDeath{kDeathPriority,
                                 {{1.0f, 1.0f, 250},
                                  {0.0f, 0.0f, 90},
@@ -131,9 +131,9 @@ inline constexpr Pattern kDeath{kDeathPriority,
                                  {0.0f, 0.0f, 90},
                                  {0.75f, 0.25f, 350},
                                  {0.35f, 0.0f, 350}}};
-inline constexpr Pattern kDrain{kDrainPriority, {{0.18f, 0.0f, 50}}};
-inline constexpr Pattern kMissile{kTickPriority, {{0.0f, 0.45f, 60}}};
-inline constexpr Pattern kSuperMissile{kTickPriority + 5, {{0.45f, 0.65f, 80}, {0.0f, 0.0f, 40}, {0.25f, 0.30f, 60}}};
+inline constexpr Pattern kDrain{kDrainPriority, {{0.25f, 0.0f, 80}}};
+inline constexpr Pattern kMissile{kTickPriority, {{0.0f, 0.65f, 100}}};
+inline constexpr Pattern kSuperMissile{kTickPriority + 5, {{0.55f, 0.75f, 100}, {0.0f, 0.0f, 40}, {0.30f, 0.40f, 80}}};
 inline constexpr Pattern kPowerBomb{kBombPriority,
                                     {{0.20f, 0.0f, 120},
                                      {0.45f, 0.05f, 120},
@@ -141,7 +141,9 @@ inline constexpr Pattern kPowerBomb{kBombPriority,
                                      {0.70f, 0.30f, 250},
                                      {0.40f, 0.10f, 250},
                                      {0.20f, 0.0f, 250}}};
-inline constexpr Pattern kLanding{kTickPriority + 10, {{0.55f, 0.15f, 90}}};
+inline constexpr Pattern kLanding{kTickPriority + 10, {{0.65f, 0.25f, 110}}};
+inline constexpr Pattern kChargeReady{kTickPriority, {{0.45f, 0.70f, 90}}};
+inline constexpr Pattern kChargeFire{kTickPriority + 5, {{0.65f, 0.55f, 110}}};
 // Played by the Test rumble button: a light hit, a pause, then a heavy one.
 inline constexpr Pattern kTest{kDeathPriority,
                                {{0.30f, 0.65f, 80}, {0.0f, 0.0f, 250}, {0.95f, 0.55f, 150}, {0.40f, 0.10f, 150}}};
@@ -240,12 +242,23 @@ inline constexpr unsigned kScreenShakeY = 0x030000F0;
 inline constexpr unsigned kScreenShakeX = 0x030000F4;
 inline constexpr unsigned kPowerBomb = 0x03000110;
 inline constexpr unsigned kDemoState = 0x03001242;
+inline constexpr unsigned kChargeBeam = 0x03001250;  // gSamusData + 0x0C: 0..0x40 (full charge)
+inline constexpr std::uint8_t kChargeFull = 0x40;
+
+// Building buzz while charging the beam (progress 0..1).
+inline Pattern charge_tick(float progress) {
+    const float p = std::clamp(progress, 0.0f, 1.0f);
+    return Pattern{patterns::kChargePriority, {{0.10f + 0.28f * p, 0.16f + 0.36f * p, 70}}};
+}
 
 class Watcher {
 public:
     // Forgets the last frame, so a jump in the numbers (a loaded state, rewind, a new game) is
     // not taken for an event.
-    void reset() { primed_ = false; }
+    void reset() {
+        primed_ = false;
+        since_charge_ = 1000;
+    }
 
     // Call after each emulated frame with the 32 KiB IWRAM (0x03000000) and 256 KiB EWRAM.
     Pattern step(std::span<const std::uint8_t> iwram, std::span<const std::uint8_t> /*ewram*/) {
@@ -262,6 +275,7 @@ public:
         now.shake_x = iwram[kScreenShakeX - iw];
         now.shake_power = std::max(iwram[kScreenShakeY - iw + 2], iwram[kScreenShakeX - iw + 2]);
         now.power_bomb = iwram[kPowerBomb - iw];
+        now.charge = iwram[kChargeBeam - iw];
         now.demo = iwram[kDemoState - iw] != 0;
 
         const Frame before = last_;
@@ -269,6 +283,7 @@ public:
         last_ = now;
         primed_ = true;
         if (since_drain_ < 1000) ++since_drain_;
+        if (since_charge_ < 1000) ++since_charge_;
         if (!primed || now.demo || before.demo) return {};
 
         Pattern out;
@@ -294,18 +309,38 @@ public:
         if (now.max_missiles == before.max_missiles && now.missiles < before.missiles &&
             before.missiles - now.missiles <= 2)
             out = stronger(out, patterns::kMissile);
+        // Charge Beam: building rumble while charging, a crisp kick when full, steady hum while
+        // held full, and a punchy thump on release.
+        if (now.charge >= kChargeFull && before.charge < kChargeFull) {
+            out = stronger(out, patterns::kChargeReady);
+            since_charge_ = 0;
+        } else if (now.charge == 0 && before.charge >= kChargeFull) {
+            out = stronger(out, patterns::kChargeFire);
+            since_charge_ = 0;
+        } else if (now.charge >= 8 && now.charge < kChargeFull && now.charge > before.charge) {
+            if (since_charge_ >= 4) {
+                out = stronger(out, charge_tick(float(now.charge) / float(kChargeFull)));
+                since_charge_ = 0;
+            }
+        } else if (now.charge >= kChargeFull) {
+            if (since_charge_ >= 6) {
+                out = stronger(out, charge_tick(0.75f));
+                since_charge_ = 0;
+            }
+        }
         return out;
     }
 
 private:
     struct Frame {
         std::uint16_t energy = 0, max_energy = 0, missiles = 0, max_missiles = 0;
-        std::uint8_t shake_y = 0, shake_x = 0, shake_power = 0, power_bomb = 0;
+        std::uint8_t shake_y = 0, shake_x = 0, shake_power = 0, power_bomb = 0, charge = 0;
         bool demo = false;
     };
     Frame last_;
     bool primed_ = false;
-    int since_drain_ = 1000;  // frames since the last drain tick
+    int since_drain_ = 1000;   // frames since the last drain tick
+    int since_charge_ = 1000;  // frames since the last charge tick
 };
 
 }  // namespace metrofuse::rumble

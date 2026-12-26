@@ -3,7 +3,7 @@
 // the code needs (names shown to the user, ROM fingerprint, save layout) lives here, so the
 // launcher, packaging and tests do not hard-code it.
 //
-// Target: Metroid Fusion, USA release (AGB-AMTE), revision 0.
+// Target: Metroid Fusion, USA (AGB-AMTE) and Europe (AGB-AMTP) releases, revision 0.
 //
 // Values marked TODO(verify) must be checked against your own dump before the first release.
 // Nothing here is game data: these are only identifiers and a fingerprint of the user's own ROM.
@@ -20,28 +20,61 @@ inline constexpr const char* kTitleWithRegion = "Metroid Fusion (USA)";
 // Used for shortcuts, default export names, etc. (no characters that are invalid in file names).
 inline constexpr const char* kFileSafeTitle = "Metroid Fusion";
 
-// GBA cartridge header of the supported dump.
+// GBA cartridge header of the default (USA) dump.
 inline constexpr const char* kHeaderTitle = "METROID4USA";  // 0xA0, 12 bytes
 inline constexpr const char* kGameCode = "AMTE";            // 0xAC, 4 bytes
 inline constexpr const char* kMakerCode = "01";             // 0xB0, 2 bytes (Nintendo)
 inline constexpr unsigned kRevision = 0;                    // 0xBC
 inline constexpr std::size_t kRomSize = 8 * 1024 * 1024;
 
-// SHA-1 of the known-good dump (lowercase hex), checked against the maintainer's own cartridge
+// SHA-1 of the known-good USA dump (lowercase hex), checked against the maintainer's own cartridge
 // dump on 2026-11-10 (MD5 af5040fc0f579800151ee2a683e2e5b5, CRC32 6C75479C). If this is ever
 // emptied, a ROM is accepted on a header match instead and the launcher labels it
 // "header match (fingerprint not pinned yet)".
 inline constexpr const char* kExpectedSha1 = "ca33f4348c2c05dd330d37b97e2c5a69531dfe87";
 
+// A supported retail release of the game.
+struct SupportedRelease {
+    const char* region;
+    const char* title_with_region;
+    const char* header_title;   // 0xA0, 12 bytes
+    const char* game_code;      // 0xAC, 4 bytes
+    const char* maker_code;     // 0xB0, 2 bytes
+    unsigned revision;          // 0xBC
+    std::size_t rom_size;
+    const char* expected_sha1;  // lowercase hex SHA-1, or "" to match header only
+};
+
+inline constexpr SupportedRelease kSupportedReleases[] = {
+    {
+        "USA",
+        "Metroid Fusion (USA)",
+        "METROID4USA",
+        "AMTE",
+        "01",
+        0,
+        8 * 1024 * 1024,
+        "ca33f4348c2c05dd330d37b97e2c5a69531dfe87",
+    },
+    {
+        "EUR",
+        "Metroid Fusion (Europe)",
+        "METROID4EUR",
+        "AMTP",
+        "01",
+        0,
+        8 * 1024 * 1024,
+        "cc46d54b70c1ee38c856ee6e58ec712136763389",
+    },
+};
+
 // Other releases of the game, recognised only so the error message can say what the file is.
-// None of them can run: the recompiled code is the USA revision 0 code.
 struct OtherRelease {
     const char* sha1;       // exact dump, or nullptr to match on the game code alone
     const char* game_code;  // 0xAC
     const char* name;       // shown to the user
 };
 inline constexpr OtherRelease kOtherReleases[] = {
-    {nullptr, "AMTP", "a European release"},
     {nullptr, "AMTJ", "a Japanese release"},
     {nullptr, "AMTC", "the Chinese (iQue) release"},
 };

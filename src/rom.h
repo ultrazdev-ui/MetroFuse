@@ -35,8 +35,11 @@ struct Rom {
     // SHA-1 of the file as read, before any fixes. sha1 above is always the cleaned-up data, so
     // saves and the stored ROM choice stay keyed to the one supported dump.
     std::string file_sha1;
-    // Set when the file is a different version of the game ("the European release").
+    // Set when the file is a different version of the game ("the Japanese release").
     std::string other_release;
+    // Set when the file matches one of game::kSupportedReleases.
+    std::string region;
+    std::string title_with_region;
 };
 
 struct RomLoadResult {
@@ -60,7 +63,9 @@ struct DumpFix {
 DumpFix normalize_dump(const std::vector<std::uint8_t>& raw, const std::string& expected_sha1,
                        std::size_t expected_size, const std::uint8_t (&canonical_header)[32]);
 
-// The 32 header bytes at 0xA0 of the supported dump, built from game.h.
+// The 32 header bytes at 0xA0 of the given supported release, built from game.h.
+void canonical_header(const game::SupportedRelease& release, std::uint8_t (&out)[32]);
+// The 32 header bytes at 0xA0 of the default supported dump (USA), built from game.h.
 void canonical_header(std::uint8_t (&out)[32]);
 
 // Reads the file, parses the GBA cartridge header and hashes it.

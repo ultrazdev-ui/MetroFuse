@@ -75,6 +75,17 @@ int main() {
     ram[iw(rumble::kPowerBomb)] = 3;
     CHECK(!w.step(ram, ewram));
 
+    // Charge Beam: building tick while charging, kick on full, thump on release.
+    ram[iw(rumble::kChargeBeam)] = 16;
+    p = w.step(ram, ewram);
+    CHECK(p && p.priority == rumble::patterns::kChargePriority);
+    ram[iw(rumble::kChargeBeam)] = rumble::kChargeFull;
+    p = w.step(ram, ewram);
+    CHECK(p && p.priority == rumble::patterns::kTickPriority && p.peak_high() >= 0.6f);
+    ram[iw(rumble::kChargeBeam)] = 0;
+    p = w.step(ram, ewram);
+    CHECK(p && p.priority == rumble::patterns::kTickPriority + 5 && p.peak_low() >= 0.6f);
+
     // Title screen demo: nothing.
     ram[iw(rumble::kDemoState)] = 1;
     w.step(ram, ewram);
