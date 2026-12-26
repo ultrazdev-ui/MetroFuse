@@ -103,7 +103,26 @@ static int dump_selftest() {
         for (std::size_t i = 0; i <= 0x1C; ++i) chk = std::uint8_t(chk - h[i]);
         chk = std::uint8_t(chk - 0x19);
         bool chk_ok = h[0x1D] == chk;
-        bool good = code_ok && fixed_ok && rev_ok && chk_ok && rel.rom_size == 8 * 1024 * 1024;
+
+        Bytes rel_rom(size, 0xFF);
+        std::uint32_t rx = 54321u ^ std::uint32_t(rel.game_code[3]);
+        for (std::size_t i = 0; i < size - 4096; ++i) {
+            rx = rx * 1103515245u + 12345u;
+            rel_rom[i] = std::uint8_t(rx >> 16);
+        }
+        std::copy(std::begin(h), std::end(h), rel_rom.begin() + 0xA0);
+        const std::string rel_sha = metrofuse::to_hex(metrofuse::sha1(rel_rom.data(), rel_rom.size()));
+        Bytes rel_trim(rel_rom.begin(), rel_rom.end() - 4096);
+        Bytes rel_copier(512, 0);
+        rel_copier.insert(rel_copier.end(), rel_trim.begin(), rel_trim.end());
+        rel_copier[512 + 0xBE] = 0x5A;
+        const auto fix = metrofuse::normalize_dump(rel_copier, rel_sha, size, h);
+        const bool norm_ok = fix.matched && fix.data == rel_rom;
+        Bytes rel_bad = rel_rom;
+        rel_bad[0x1000] ^= 0xFF;
+        const bool reject_ok = !metrofuse::normalize_dump(rel_bad, rel_sha, size, h).matched;
+
+        bool good = code_ok && fixed_ok && rev_ok && chk_ok && rel.rom_size == 8 * 1024 * 1024 && norm_ok && reject_ok;
         std::printf("%s supported release %s [%s]\n", good ? "ok  " : "FAIL", rel.title_with_region, rel.game_code);
         if (!good) ++fails;
     }

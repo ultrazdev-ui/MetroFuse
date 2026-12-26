@@ -106,6 +106,7 @@ bool write_lnk(const fs::path& lnk, const fs::path& exe, std::string* error) {
 }
 #endif
 
+#if !defined(_WIN32)
 std::string shell_quote(const std::string& s) {
     std::string out = "'";
     for (char c : s) {
@@ -127,6 +128,7 @@ std::string xml_escape(const std::string& s) {
     }
     return out;
 }
+#endif
 }  // namespace
 
 VerifiedRom verify_rom(const fs::path& path) {

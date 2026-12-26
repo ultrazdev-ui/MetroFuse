@@ -209,15 +209,20 @@ RomLoadResult load_rom(const fs::path& path) {
 
 fs::path find_default_rom(const fs::path& exe_dir) {
     std::error_code ec;
+    fs::path fallback;
     for (const fs::path& dir : {exe_dir, fs::current_path(ec), fs::current_path(ec) / "rom",
                                 exe_dir / ".." / "rom", exe_dir / ".."}) {
         if (dir.empty() || !fs::is_directory(dir, ec)) continue;
         for (const auto& e : fs::directory_iterator(dir, ec)) {
+            if (!e.is_regular_file(ec)) continue;
             auto ext = e.path().extension().string();
-            if (ext == ".gba" || ext == ".GBA") return e.path();
+            if (ext != ".gba" && ext != ".GBA") continue;
+            if (fallback.empty()) fallback = e.path();
+            const RomLoadResult check = load_rom(e.path());
+            if (check.ok && check.rom.hash_matches) return e.path();
         }
     }
-    return {};
+    return fallback;
 }
 
 }  // namespace metrofuse

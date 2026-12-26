@@ -1730,8 +1730,8 @@ void App::draw_cheats_tab(Config& config) {
     ImGui::Dummy(ImVec2(0, 4.0f));
     ImGui::PushFont(theme::font_small());
     ImGui::PushTextWrapPos(0);
-    ImGui::TextDisabled("Inspirado en Metroid Fusion Redux de ShadowOne333. Estas son versiones propias de MetroFuse "
-                        "para la ROM USA; no se usan archivos de Redux.");
+    ImGui::TextDisabled("Inspirado en Metroid Fusion Redux de ShadowOne333. Cada parche de ROM solo se activa "
+                        "cuando coincide exactamente con tu versión (USA/EUR); no se usan archivos de Redux.");
     ImGui::PopTextWrapPos();
     ImGui::PopFont();
 }

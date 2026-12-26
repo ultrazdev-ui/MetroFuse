@@ -1,4 +1,4 @@
-// Widescreen support specific to Metroid Fusion (USA, AMTE).
+// Widescreen support specific to Metroid Fusion (USA AMTE / Europe AMTP).
 //
 // A room has three block layers (layer 0 = foreground, 1 = main, 2 = background) that the
 // game keeps decompressed in EWRAM, plus a far background (BG3) that is loaded whole into
@@ -30,13 +30,19 @@ namespace metrofuse::gba {
 namespace {
 constexpr u32 kLayers = 0x03000084;    // 3 x {u32 map; u16 width; u16 height}
 constexpr u32 kTileset = 0x03004DDC;   // u32 pointer to the room's block -> 4 entries table
-constexpr u32 kShared = 0x083BE740;    // block -> 4 entries table for blocks with bit 15 set
-constexpr u32 kCamera = 0x03001224;   // 3 x {u16 x; u16 y}, in quarter pixels
+constexpr u32 kSharedUsa = 0x083BE740; // block -> 4 entries table for blocks with bit 15 set (AMTE)
+constexpr u32 kSharedEur = 0x083BED9C; // same table in the European release (AMTP)
+constexpr u32 kCamera = 0x03001224;    // 3 x {u16 x; u16 y}, in quarter pixels
 constexpr int kMainLayer = 1;
 // BG3CNT while a door transition runs: 512x256, screen block 6, char block 1, priority 0.
 constexpr u16 kDoorTransitionBg3Cnt = 0x4604;
 
 bool in_ram(u32 a) { return (a >> 24) == 0x02 || (a >> 24) == 0x03; }
+u32 shared_table(const std::vector<u8>& rom) {
+    if (rom.size() >= 0xB0 && rom[0xAC] == 'A' && rom[0xAD] == 'M' && rom[0xAE] == 'T' && rom[0xAF] == 'P')
+        return kSharedEur;
+    return kSharedUsa;
+}
 }  // namespace
 
 u16 Gba::wide_ram16(u32 a) const {
@@ -55,7 +61,7 @@ u16 Gba::wide_level_entry(int bg, s32 tx, s32 ty) const {
     const WideLevel& L = wide_level_[bg];
     const u16 block = wide_ram16(L.map + u32(((ty >> 1) * L.width + (tx >> 1)) * 2));
     const u32 quarter = u32(tx & 1) + u32(ty & 1) * 2;
-    if (block & 0x8000) return wide_ram16(kShared + (u32(block & 0x7FFF) * 4 + quarter) * 2);
+    if (block & 0x8000) return wide_ram16(shared_table(rom_) + (u32(block & 0x7FFF) * 4 + quarter) * 2);
     return wide_ram16(wide_ram32(kTileset) + (u32(block) * 4 + quarter) * 2);
 }
 
