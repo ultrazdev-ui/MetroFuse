@@ -189,7 +189,15 @@ bool button(const char* label, ImVec2 size, ButtonKind kind, const char* icon) {
             break;
     }
     if (bg.w > 0) dl->AddRectFilled(a, b, u32(bg), rounding);
-    if (border) dl->AddRect(a, b, u32(c.line), rounding, 0, 1.0f);
+    if (kind == ButtonKind::Primary) {
+        // Subtle top highlight for depth and a soft outer glow when hovered.
+        if (hovered && !held)
+            dl->AddRect(ImVec2(a.x - 1.5f, a.y - 1.5f), ImVec2(b.x + 1.5f, b.y + 1.5f),
+                        theme::u32(c.accent, 0.35f * alpha), rounding + 1.5f, 0, 2.0f);
+        dl->AddLine(ImVec2(a.x + rounding, a.y + 1.0f), ImVec2(b.x - rounding, a.y + 1.0f),
+                    theme::u32(ImVec4(1, 1, 1, 1), (held ? 0.08f : 0.22f) * alpha), 1.0f);
+    }
+    if (border) dl->AddRect(a, b, u32(hovered ? mix(c.line, c.ink, 0.25f) : c.line), rounding, 0, 1.0f);
     if (focused) {
         const float o = 3.0f;
         dl->AddRect(ImVec2(a.x - o, a.y - o), ImVec2(b.x + o, b.y + o), u32(c.highlight), rounding + o, 0, 2.0f);
@@ -230,6 +238,7 @@ bool toggle(const char* label, bool* value) {
     const ImVec2 a(pos.x, pos.y + (h - th) * 0.5f), b(a.x + tw, a.y + th);
     const ImVec4 track = *value ? (hovered ? c.accent_hover : c.accent) : (hovered ? mix(c.high, c.ink, 0.08f) : c.high);
     dl->AddRectFilled(a, b, u32(track), th * 0.5f);
+    if (!*value) dl->AddRect(a, b, u32(c.line), th * 0.5f, 0, 1.0f);
     if (focused) dl->AddRect(ImVec2(a.x - 3, a.y - 3), ImVec2(b.x + 3, b.y + 3), u32(c.highlight), th * 0.5f + 3, 0, 2.0f);
     const float r = th * 0.5f - 3.0f;
     const ImVec2 knob(*value ? b.x - 3.0f - r : a.x + 3.0f + r, a.y + th * 0.5f);
@@ -321,10 +330,18 @@ void section(const char* title) {
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor();
     g_in_section = true;
+    // Crisp top accent hairline inside each settings card.
+    {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+        dl->AddLine(ImVec2(wp.x + 12.0f, wp.y + 1.0f), ImVec2(wp.x + ws.x - 12.0f, wp.y + 1.0f),
+                    u32(ImVec4(c.accent.x, c.accent.y, c.accent.z, 0.16f)), 1.0f);
+    }
     ImGui::PushFont(g_button);
     const char* end = ImGui::FindRenderedTextEnd(title);
-    ImGui::TextUnformatted(title, end);
+    ImGui::TextColored(c.accent, "%.*s", int(end - title), title);
     ImGui::PopFont();
+    ImGui::Dummy(ImVec2(0, 2.0f));
     // Inputs take about half the card so their labels stay readable beside them.
     ImGui::PushItemWidth(std::min(ImGui::GetContentRegionAvail().x * 0.5f, ImGui::GetFontSize() * 14.0f));
     ImGui::PushTextWrapPos(0.0f);

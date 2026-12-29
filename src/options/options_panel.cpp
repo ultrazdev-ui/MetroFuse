@@ -536,6 +536,8 @@ bool nav_item(const char* label, bool selected, float height, const char* icon =
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 end(pos.x + size.x, pos.y + size.y);
     if (selected || hovered) dl->AddRectFilled(pos, end, theme::u32(selected ? c.raised : c.high, selected ? 1.0f : 0.6f), 8.0f);
+    if (selected)
+        dl->AddRectFilled(ImVec2(pos.x, pos.y + 6.0f), ImVec2(pos.x + 3.0f, end.y - 6.0f), theme::u32(c.accent), 2.0f);
     // Keyboard / controller focus: the same ring as every other control.
     st.sidebar_next.push_back({ImGui::GetItemID(), page});
     if (st.focus_target == ImGui::GetItemID()) {  // moved here by update_focus_hops

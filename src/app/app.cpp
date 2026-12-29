@@ -1808,11 +1808,11 @@ void App::draw_game_tab(Config& config) {
 void App::draw_shortcut_controls(bool big) {
     const auto& c = theme::palette();
 #if defined(__APPLE__)
-    const char* apps_name = "Applications";
+    const char* apps_name = "Aplicaciones";
 #elif defined(_WIN32)
-    const char* apps_name = "Start menu";
+    const char* apps_name = "Menú Inicio";
 #else
-    const char* apps_name = "applications menu";
+    const char* apps_name = "menú de aplicaciones";
 #endif
     auto report = [&](const ShortcutResult& r) {
         info_ = r.message;
@@ -1823,12 +1823,11 @@ void App::draw_shortcut_controls(bool big) {
     };
     for (ShortcutPlace place : {ShortcutPlace::Applications, ShortcutPlace::Desktop}) {
         ImGui::PushID(int(place));
-        std::string where = place == ShortcutPlace::Desktop ? "Desktop" : apps_name;
+        std::string where = place == ShortcutPlace::Desktop ? "Escritorio" : apps_name;
         ShortcutState st = shortcut_state(place);
-        std::string label = (st == ShortcutState::Ours ? "Update " : "Add to ") + where;
-        if (st == ShortcutState::Ours) label = "Update " + where + " shortcut";
+        std::string label = (st == ShortcutState::Ours ? "Actualizar acceso en " : "Añadir a ") + where;
         // In the popup the buttons fill the row; Remove sits at the end of it.
-        const float row = ImGui::GetContentRegionAvail().x, remove_w = 110.0f;
+        const float row = ImGui::GetContentRegionAvail().x, remove_w = 130.0f;
         const float main_w = st == ShortcutState::Ours ? row - remove_w - ImGui::GetStyle().ItemSpacing.x : row;
         bool pressed = big ? theme::big_button(label.c_str(), ImVec2(main_w, 46)) : ImGui::Button(label.c_str());
         if (pressed) {
@@ -1837,7 +1836,7 @@ void App::draw_shortcut_controls(bool big) {
         }
         if (st == ShortcutState::Ours) {
             ImGui::SameLine();
-            bool remove = big ? theme::big_button("Remove", ImVec2(remove_w, 46), false) : ImGui::Button("Remove shortcut");
+            bool remove = big ? theme::big_button("Quitar", ImVec2(remove_w, 46), false) : ImGui::Button("Quitar acceso");
             if (remove) report(remove_shortcut(place));
         }
         ImGui::PopID();
@@ -1848,20 +1847,20 @@ void App::draw_shortcut_controls(bool big) {
         ImGui::PopTextWrapPos();
     }
     if (confirm_shortcut_) {
-        ImGui::OpenPopup("Replace existing item?");
+        ImGui::OpenPopup("¿Reemplazar elemento existente?");
         confirm_shortcut_ = false;
     }
-    if (ImGui::BeginPopupModal("Replace existing item?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal("¿Reemplazar elemento existente?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::Text("%s", shortcut_path(pending_shortcut_place_).string().c_str());
-        ImGui::TextUnformatted("already exists and was not made by MetroFuse.");
-        ImGui::TextUnformatted("Replace it? The existing item is moved to the Trash.");
-        if (ImGui::Button("Replace")) {
+        ImGui::TextUnformatted("ya existe y no fue creado por MetroFuse.");
+        ImGui::TextUnformatted("¿Reemplazarlo? El archivo anterior se moverá a la Papelera.");
+        if (ImGui::Button("Reemplazar")) {
             report(create_shortcut(pending_shortcut_place_, true));
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Keep it")) {
-            info_ = "Left the existing item alone.";
+        if (ImGui::Button("Conservar")) {
+            info_ = "Se conservó el archivo existente.";
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();

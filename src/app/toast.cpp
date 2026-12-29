@@ -110,9 +110,25 @@ void draw() {
         ++shown;
         Uint64 age = now - t.shown_at;
         float alpha = 1.0f;
-        if (age < kFadeNs) alpha = float(age) / float(kFadeNs);
-        else if (age > t.duration_ns + kFadeNs) alpha = 1.0f - float(age - t.duration_ns - kFadeNs) / float(kFadeNs);
+        float slide = 0.0f;
+        const Uint64 total_ns = t.duration_ns + 2 * kFadeNs;
+        if (age < kFadeNs) {
+            const float u = float(age) / float(kFadeNs);
+            const float ease = 1.0f - (1.0f - u) * (1.0f - u);
+            alpha = ease;
+            slide = (1.0f - ease) * 28.0f;
+        } else if (age > t.duration_ns + kFadeNs) {
+            const float u = float(age - t.duration_ns - kFadeNs) / float(kFadeNs);
+            alpha = 1.0f - u;
+            slide = u * u * 24.0f;
+        }
         alpha = std::clamp(alpha, 0.0f, 1.0f);
+        const float remain = t.duration_ns > 0
+                                 ? std::clamp(1.0f - float(std::max<Sint64>(0, Sint64(age) - Sint64(kFadeNs))) /
+                                                         float(t.duration_ns),
+                                              0.0f, 1.0f)
+                                 : 0.0f;
+        (void)total_ns;
 
         if (!t.rgba.empty() && !t.tex && g_renderer) {
             t.tex = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, t.w, t.h);
@@ -123,13 +139,14 @@ void draw() {
             }
         }
 
+        const ImVec4 ac = accent(t.style);
         char id[32];
         std::snprintf(id, sizeof id, "##toast%u", t.id);
-        ImGui::SetNextWindowPos(ImVec2(ds.x - 16.0f, y), ImGuiCond_Always, ImVec2(1, 0));
-        ImGui::SetNextWindowBgAlpha(0.94f * alpha);
+        ImGui::SetNextWindowPos(ImVec2(ds.x - 16.0f + slide, y), ImGuiCond_Always, ImVec2(1, 0));
+        ImGui::SetNextWindowBgAlpha(0.95f * alpha);
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14, 12));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 16.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 12));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0f);
         ImGui::Begin(id, nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
                          ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
@@ -137,10 +154,16 @@ void draw() {
         // Always above other windows (e.g. the F1 menu) without taking focus or input.
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
         ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+        // Colored left accent bar.
+        dl->AddRectFilled(ImVec2(wp.x + 1.0f, wp.y + 8.0f), ImVec2(wp.x + 5.0f, wp.y + ws.y - 8.0f),
+                          theme::u32(ac, alpha), 2.0f);
         if (t.tex) {
-            float hgt = 80.0f, wdt = hgt * float(t.w) / float(t.h);
-            if (wdt > 140.0f) { wdt = 140.0f; hgt = wdt * float(t.h) / float(t.w); }
+            float hgt = 76.0f, wdt = hgt * float(t.w) / float(t.h);
+            if (wdt > 136.0f) { wdt = 136.0f; hgt = wdt * float(t.h) / float(t.w); }
+            const ImVec2 ip = ImGui::GetCursorScreenPos();
             ImGui::Image((ImTextureID)(intptr_t)t.tex, ImVec2(wdt, hgt));
+            dl->AddRect(ip, ImVec2(ip.x + wdt, ip.y + hgt), theme::u32(ac, 0.45f * alpha), 6.0f, 0, 1.0f);
             ImGui::SameLine();
             // Center the text block vertically against the thumbnail.
             float text_h = ImGui::CalcTextSize(t.title.c_str(), nullptr, false, 300.0f).y;
@@ -154,7 +177,7 @@ void draw() {
         ImGui::BeginGroup();
         ImVec2 p = ImGui::GetCursorScreenPos();
         dl->AddCircleFilled(ImVec2(p.x + 8, p.y + 11), t.style == Style::Achievement ? 6.0f : 5.0f,
-                            theme::u32(accent(t.style), alpha));
+                            theme::u32(ac, alpha));
         ImGui::SetCursorScreenPos(ImVec2(p.x + 22, p.y));
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 300.0f);
         ImGui::TextUnformatted(t.title.c_str());
@@ -167,7 +190,14 @@ void draw() {
             ImGui::PopFont();
         }
         ImGui::EndGroup();
-        y += ImGui::GetWindowSize().y + 8.0f;
+        // Subtle remaining-time bar along the bottom edge.
+        if (remain > 0.0f) {
+            const float bx0 = wp.x + 12.0f, bx1 = wp.x + ws.x - 12.0f;
+            dl->AddLine(ImVec2(bx0, wp.y + ws.y - 3.0f),
+                        ImVec2(bx0 + (bx1 - bx0) * remain, wp.y + ws.y - 3.0f),
+                        theme::u32(ac, 0.6f * alpha), 2.0f);
+        }
+        y += ws.y + 8.0f;
         ImGui::End();
         ImGui::PopStyleVar(3);
     }
