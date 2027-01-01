@@ -80,6 +80,10 @@ bool move_to_trash(const fs::path& p, fs::path* where) {
     if (ec) return false;
     if (where) *where = dst;
     return true;
+#elif defined(__ANDROID__)
+    const bool ok = fs::remove(p, ec);
+    if (ok && where) *where = fs::path();
+    return ok;
 #else
     // freedesktop.org Trash spec: files/ plus an info/<name>.trashinfo record.
     const char* xdg = std::getenv("XDG_DATA_HOME");

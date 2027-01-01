@@ -23,8 +23,10 @@ option(METROFUSE_VENDOR_SDL "Always build SDL3 from source (static) instead of u
 option(METROFUSE_PACKAGE "Add packaging targets (Windows zip, Linux AppDir install)" OFF)
 
 # App icon renderer (original procedural artwork); used for the macOS .icns, Windows .ico and
-# the Linux icon.
-add_executable(metrofuse_icon tools/metrofuse_icon/main.cpp)
+# the Linux icon. Skipped when cross-compiling for Android.
+if(NOT ANDROID)
+    add_executable(metrofuse_icon tools/metrofuse_icon/main.cpp)
+endif()
 
 # Core: ROM loading and verification. No SDL dependency, so it can be tested headless.
 add_library(metrofuse_core STATIC
@@ -126,8 +128,13 @@ if(NOT METROFUSE_VENDOR_SDL)
 endif()
 if(NOT SDL3_FOUND AND METROFUSE_FETCH_SDL)
     include(FetchContent)
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    if(ANDROID)
+        set(SDL_SHARED ON CACHE BOOL "" FORCE)
+        set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+    else()
+        set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+        set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    endif()
     set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(SDL3
         GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
@@ -223,14 +230,22 @@ if(TARGET SDL3::SDL3)
     list(APPEND metrofuse_font_cpp "${out}")
     # The app icon (512x512, rendered by metrofuse_icon), written into the shortcuts the launcher
     # creates so they carry the MetroFuse icon even from a plain build/metrofuse.
-    set(icon_png "${CMAKE_CURRENT_BINARY_DIR}/metrofuse-icon-512.png")
     set(out "${CMAKE_CURRENT_BINARY_DIR}/image_icon.cpp")
-    add_custom_command(OUTPUT "${out}"
-        COMMAND metrofuse_icon --png 512 "${icon_png}"
-        COMMAND "${CMAKE_COMMAND}" -DINPUT=${icon_png} -DOUTPUT=${out}
-                -DSYMBOL=metrofuse_image_icon -P ${PROJECT_SOURCE_DIR}/cmake/embed.cmake
-        DEPENDS metrofuse_icon cmake/embed.cmake
-        COMMENT "Embedding the MetroFuse app icon")
+    if(ANDROID)
+        add_custom_command(OUTPUT "${out}"
+            COMMAND "${CMAKE_COMMAND}" -DINPUT=${PROJECT_SOURCE_DIR}/assets/icon/metrofuse-icon.png -DOUTPUT=${out}
+                    -DSYMBOL=metrofuse_image_icon -P ${PROJECT_SOURCE_DIR}/cmake/embed.cmake
+            DEPENDS assets/icon/metrofuse-icon.png cmake/embed.cmake
+            COMMENT "Embedding the MetroFuse app icon")
+    else()
+        set(icon_png "${CMAKE_CURRENT_BINARY_DIR}/metrofuse-icon-512.png")
+        add_custom_command(OUTPUT "${out}"
+            COMMAND metrofuse_icon --png 512 "${icon_png}"
+            COMMAND "${CMAKE_COMMAND}" -DINPUT=${icon_png} -DOUTPUT=${out}
+                    -DSYMBOL=metrofuse_image_icon -P ${PROJECT_SOURCE_DIR}/cmake/embed.cmake
+            DEPENDS metrofuse_icon cmake/embed.cmake
+            COMMENT "Embedding the MetroFuse app icon")
+    endif()
     list(APPEND metrofuse_font_cpp "${out}")
     # License texts compiled in (shown in F1 > About and by --licenses).
     foreach(pair "license;LICENSE" "notices;THIRD_PARTY_NOTICES.md" "dmsans_ofl;assets/fonts/DMSans-OFL.txt" "gpl3;third_party/xbrz/License.txt" "whatsnew;WHATSNEW.md")
@@ -288,7 +303,13 @@ if(TARGET SDL3::SDL3)
     endif()
     target_link_libraries(metrofuse_launcher PUBLIC metrofuse_updater)
 
-    add_executable(metrofuse src/main.cpp)
+    if(ANDROID)
+        add_library(metrofuse SHARED src/main.cpp)
+        set_target_properties(metrofuse PROPERTIES OUTPUT_NAME main)
+        target_link_libraries(metrofuse PRIVATE android log)
+    else()
+        add_executable(metrofuse src/main.cpp)
+    endif()
     if(WIN32)
         # GUI program (no console window), MetroFuse.exe with the app icon and version info.
         set(metrofuse_ico "${CMAKE_CURRENT_BINARY_DIR}/metrofuse.ico")
@@ -345,7 +366,7 @@ else()
     message(WARNING "SDL3 not found and METROFUSE_FETCH_SDL is OFF: only building metrofuse_core")
 endif()
 
-if(METROFUSE_BUILD_TESTS)
+if(METROFUSE_BUILD_TESTS AND NOT ANDROID)
     enable_testing()
     add_executable(metrofuse_romcheck tests/romcheck.cpp)
     target_link_libraries(metrofuse_romcheck PRIVATE metrofuse_core)

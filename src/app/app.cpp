@@ -34,6 +34,10 @@
 #include "app/licenses.h"
 #include "app/theme.h"
 #include "app/toast.h"
+#if defined(__ANDROID__)
+#include <jni.h>
+#include "app/touch_controls.h"
+#endif
 #include "app/whats_new.h"
 #include "game.h"
 #include "gba/gba.h"
@@ -237,6 +241,13 @@ private:
     std::optional<PendingSave> pending_save_;
     bool open_save_confirm_ = false;
     bool open_backup_list_ = false;
+#if defined(__ANDROID__)
+    touch::Controls touch_;
+    bool android_rom_picker_open_ = false;
+    std::vector<fs::path> android_rom_list_;
+    void scan_android_roms();
+    void draw_android_rom_picker();
+#endif
     std::string save_msg_;
     bool save_msg_error_ = false;
     fs::path import_from_cli_;
@@ -406,7 +417,93 @@ void App::accept_rom(const fs::path& path) {
     start_attract();
 }
 
+#if defined(__ANDROID__)
+namespace {
+constexpr int kAndroidReqRom = 1001;
+constexpr int kAndroidReqBios = 1002;
+constexpr int kAndroidReqImportSave = 1003;
+constexpr int kAndroidReqImportState = 1004;
+constexpr int kAndroidReqExportSave = 1005;
+constexpr int kAndroidReqExportState = 1006;
+
+std::mutex g_android_pick_mutex;
+int g_android_picked_req = 0;
+std::string g_android_picked_path;
+std::optional<std::string> g_android_pick_error;
+
+void android_open_file_picker(int req_code) {
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) return;
+    jclass cls = env->GetObjectClass(activity);
+    if (cls) {
+        jmethodID mid = env->GetStaticMethodID(cls, "openFilePicker", "(I)V");
+        if (mid) env->CallStaticVoidMethod(cls, mid, jint(req_code));
+        env->DeleteLocalRef(cls);
+    }
+    env->DeleteLocalRef(activity);
+}
+
+void android_export_file_picker(int req_code, const std::string& suggested_name, const std::string& src_path) {
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) return;
+    jclass cls = env->GetObjectClass(activity);
+    if (cls) {
+        jmethodID mid = env->GetStaticMethodID(cls, "exportFilePicker", "(ILjava/lang/String;Ljava/lang/String;)V");
+        if (mid) {
+            jstring jname = env->NewStringUTF(suggested_name.c_str());
+            jstring jsrc = env->NewStringUTF(src_path.c_str());
+            env->CallStaticVoidMethod(cls, mid, jint(req_code), jname, jsrc);
+            env->DeleteLocalRef(jname);
+            env->DeleteLocalRef(jsrc);
+        }
+        env->DeleteLocalRef(cls);
+    }
+    env->DeleteLocalRef(activity);
+}
+
+void android_vibrate_tap() {
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) return;
+    jclass cls = env->GetObjectClass(activity);
+    if (cls) {
+        jmethodID mid = env->GetStaticMethodID(cls, "vibrateTap", "()V");
+        if (mid) env->CallStaticVoidMethod(cls, mid);
+        env->DeleteLocalRef(cls);
+    }
+    env->DeleteLocalRef(activity);
+}
+}  // namespace
+
+extern "C" JNIEXPORT void JNICALL
+Java_tech_mcclain_metrofuse_MetroFuseActivity_nativeOnFilePicked(JNIEnv* env, jclass, jint req_code, jstring jpath) {
+    if (!jpath) return;
+    const char* s = env->GetStringUTFChars(jpath, nullptr);
+    if (!s) return;
+    std::lock_guard<std::mutex> lock(g_android_pick_mutex);
+    g_android_picked_req = int(req_code);
+    g_android_picked_path = s;
+    env->ReleaseStringUTFChars(jpath, s);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_tech_mcclain_metrofuse_MetroFuseActivity_nativeOnFilePickError(JNIEnv* env, jclass, jint, jstring jerr) {
+    if (!jerr) return;
+    const char* s = env->GetStringUTFChars(jerr, nullptr);
+    if (!s) return;
+    std::lock_guard<std::mutex> lock(g_android_pick_mutex);
+    g_android_pick_error = s;
+    env->ReleaseStringUTFChars(jerr, s);
+}
+#endif
+
 void App::open_rom_dialog() {
+#if defined(__ANDROID__)
+    android_open_file_picker(kAndroidReqRom);
+    return;
+#else
     static const SDL_DialogFileFilter filters[] = {{"Game Boy Advance ROM", "gba"}, {"All files", "*"}};
     std::string start = rom_.ok ? rom_.path.parent_path().string() : std::string();
     SDL_ShowOpenFileDialog(
@@ -417,9 +514,72 @@ void App::open_rom_dialog() {
             else if (files[0]) app->picked_rom_ = files[0];
         },
         this, window_, filters, 2, start.empty() ? nullptr : start.c_str(), false);
+#endif
 }
 
+#if defined(__ANDROID__)
+void App::scan_android_roms() {
+    android_rom_list_.clear();
+    std::error_code ec;
+    const fs::path dirs[] = {
+        config_.pref_dir(),
+        config_.pref_dir() / "rom",
+        fs::path("/sdcard/Download"),
+        fs::path("/sdcard/ROMs"),
+        fs::path("/sdcard/Roms"),
+        fs::path("/sdcard"),
+    };
+    for (const fs::path& d : dirs) {
+        if (d.empty() || !fs::is_directory(d, ec)) continue;
+        for (const auto& entry : fs::directory_iterator(d, fs::directory_options::skip_permission_denied, ec)) {
+            if (!entry.is_regular_file(ec)) continue;
+            const std::string ext = entry.path().extension().string();
+            if (ext == ".gba" || ext == ".GBA") android_rom_list_.push_back(entry.path());
+        }
+    }
+}
+
+void App::draw_android_rom_picker() {
+    if (!android_rom_picker_open_) return;
+    if (!ImGui::IsPopupOpen("Elegir ROM (.gba)")) ImGui::OpenPopup("Elegir ROM (.gba)");
+    const ImVec2 ds = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowSize(ImVec2(std::min(560.0f, ds.x - 32.0f), 0.0f), ImGuiCond_Always);
+    bool open = true;
+    if (ImGui::BeginPopupModal("Elegir ROM (.gba)", &open, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize)) {
+        if (android_rom_list_.empty()) {
+            ImGui::TextWrapped("No se encontraron archivos .gba.");
+            ImGui::Dummy(ImVec2(0, 6));
+            ImGui::TextWrapped("Copia tu ROM de Metroid Fusion (.gba) en Descargas o en:\n%s",
+                               path_utf8(config_.pref_dir()).c_str());
+        } else {
+            ImGui::BeginChild("##romlist", ImVec2(0, std::min(280.0f, ds.y * 0.55f)), ImGuiChildFlags_Borders);
+            for (const fs::path& p : android_rom_list_) {
+                if (ImGui::Selectable(path_utf8(p.filename()).c_str())) {
+                    accept_rom(p);
+                    android_rom_picker_open_ = false;
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+            ImGui::EndChild();
+        }
+        ImGui::Dummy(ImVec2(0, 6));
+        if (ImGui::Button("Actualizar lista")) scan_android_roms();
+        ImGui::SameLine();
+        if (ImGui::Button("Cerrar")) {
+            android_rom_picker_open_ = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    if (!open) android_rom_picker_open_ = false;
+}
+#endif
+
 void App::open_bios_dialog() {
+#if defined(__ANDROID__)
+    android_open_file_picker(kAndroidReqBios);
+    return;
+#else
     static const SDL_DialogFileFilter filters[] = {{"GBA BIOS", "bin;rom"}, {"All files", "*"}};
     SDL_ShowOpenFileDialog(
         [](void* self, const char* const* files, int) {
@@ -428,6 +588,7 @@ void App::open_bios_dialog() {
             if (files && files[0]) app->picked_bios_ = files[0];
         },
         this, window_, filters, 2, nullptr, false);
+#endif
 }
 
 std::optional<std::vector<std::uint8_t>> App::load_bios(std::string* error) {
@@ -550,7 +711,39 @@ bool App::route_input(const SDL_Event& e, bool key) {
         return false;
     }
     if (key && e.key.key == SDLK_F1 && screen_ != Screen::FirstRun) { set_menu_open(true); return false; }
+#if defined(__ANDROID__)
+    if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_TERMINATING) {
+        if (game_) game_->flush_save();
+        return false;
+    }
+#endif
     if (screen_ == Screen::Game) {
+#if defined(__ANDROID__)
+        if (e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_MOTION || e.type == SDL_EVENT_FINGER_UP) {
+            const int mode = config_.get_int("touch.mode", 0);
+            const bool active = mode == 1 || (mode == 0 && controls_->gamepad_count() == 0);
+            if (active) {
+                int vw = 0, vh = 0;
+                SDL_GetWindowSize(window_, &vw, &vh);
+                touch::Settings ts;
+                ts.scale = std::clamp(config_.get_int("touch.scale", 100), 70, 140) / 100.0f;
+                ts.opacity = std::clamp(config_.get_int("touch.opacity", 35), 15, 85) / 100.0f;
+                ts.haptics = config_.get_bool("touch.haptics", true);
+                ts.quick_buttons = config_.get_bool("touch.quick_buttons", true);
+                touch_.set_settings(ts);
+                touch_.set_haptic_callback(android_vibrate_tap);
+                if (touch_.handle_event(e, float(vw), float(vh))) {
+                    if (touch_.take_menu_press()) {
+                        touch_.clear();
+                        set_menu_open(true);
+                    }
+                    if (touch_.take_quick_save() && game_) save_slot(slot_);
+                    if (touch_.take_quick_load() && game_) load_slot(slot_);
+                    return true;
+                }
+            }
+        }
+#endif
         if (controls_->handle_event(e)) {  // gamepad hotplug / remap capture / shortcuts
             if (controls_->take_menu_request()) set_menu_open(true);
             if (controls_->take_launcher_request()) return_to_launcher();
@@ -589,6 +782,9 @@ void App::update_emulation() {
         while (script_pos_ < script_.size() && script_[script_pos_].first <= game_frames_)
             script_keys_ = script_[script_pos_++].second;
         std::uint16_t keys = std::uint16_t(controls_->poll_frame() | script_keys_);
+#if defined(__ANDROID__)
+        keys = std::uint16_t(keys | touch_.keys());
+#endif
         // Morph button (Extra Controls) and the Auto Morph Ball mod share one helper.
         if (controls_->take_morph_press()) auto_morph_.request_toggle();
         keys = auto_morph_.step(keys, auto_morph::Memory{game_->iwram(), game_->ewram(), game_->rom_mut()},
@@ -1374,6 +1570,18 @@ void App::draw_states_tab() {
             }
             if (ImGui::MenuItem("Exportar...", nullptr, false, i.exists)) {
                 file_slot_ = slot;
+#if defined(__ANDROID__)
+                const fs::path tmp = config_.pref_dir() / "export_state.mfst";
+                std::string err;
+                if (store_->export_slot(slot, tmp, &err)) {
+                    android_export_file_picker(kAndroidReqExportState,
+                                               std::string(game::kFileSafeTitle) + " " + states::slot_name(slot) + ".mfst",
+                                               path_utf8(tmp));
+                } else {
+                    states_msg_ = err;
+                    states_msg_err_ = true;
+                }
+#else
                 static const SDL_DialogFileFilter f[] = {{"MetroFuse save state", "mfst"}};
                 std::string def = (rom_.path.parent_path() / (std::string(game::kFileSafeTitle) + " " + states::slot_name(slot) + ".mfst")).string();
                 SDL_ShowSaveFileDialog(
@@ -1383,9 +1591,13 @@ void App::draw_states_tab() {
                         if (files && files[0]) app->picked_state_export_ = files[0];
                     },
                     this, window_, f, 1, def.c_str());
+#endif
             }
             if (ImGui::MenuItem("Importar en esta ranura...")) {
                 file_slot_ = slot;
+#if defined(__ANDROID__)
+                android_open_file_picker(kAndroidReqImportState);
+#else
                 static const SDL_DialogFileFilter f[] = {{"Estado guardado de MetroFuse", "mfst"}, {"Todos los archivos", "*"}};
                 SDL_ShowOpenFileDialog(
                     [](void* self, const char* const* files, int) {
@@ -1394,6 +1606,7 @@ void App::draw_states_tab() {
                         if (files && files[0]) app->picked_state_import_ = files[0];
                     },
                     this, window_, f, 2, nullptr, false);
+#endif
             }
             if (ImGui::MenuItem("Eliminar...", nullptr, false, i.exists)) delete_slot_ = slot;
             ImGui::EndPopup();
@@ -1517,6 +1730,9 @@ void App::draw_save_section() {
     ImGui::BeginDisabled(!rom_.ok);
     same_line_if_fits("Importar guardado...");
     if (ImGui::Button("Importar guardado...")) {
+#if defined(__ANDROID__)
+        android_open_file_picker(kAndroidReqImportSave);
+#else
         static const SDL_DialogFileFilter filters[] = {{"Guardados de juego", "sav;srm;sa1;dsv"}, {"Todos los archivos", "*"}};
         SDL_ShowOpenFileDialog(
             [](void* self, const char* const* files, int) {
@@ -1525,9 +1741,20 @@ void App::draw_save_section() {
                 if (files && files[0]) app->picked_import_ = files[0];
             },
             this, window_, filters, 2, nullptr, false);
+#endif
     }
     same_line_if_fits("Exportar guardado...");
     if (ImGui::Button("Exportar guardado...")) {
+#if defined(__ANDROID__)
+        fs::path save = current_save_path();
+        if (game_) game_->flush_save();
+        std::error_code ec;
+        if (save.empty() || !fs::exists(save, ec)) {
+            save_message("Aún no hay ningún guardado para exportar.", true);
+        } else {
+            android_export_file_picker(kAndroidReqExportSave, std::string(game::kFileSafeTitle) + ".sav", path_utf8(save));
+        }
+#else
         static const SDL_DialogFileFilter filters[] = {{"Guardado de juego", "sav"}};
         std::string def = (fs::path(rom_.path).parent_path() / (std::string(game::kFileSafeTitle) + ".sav")).string();
         SDL_ShowSaveFileDialog(
@@ -1537,6 +1764,7 @@ void App::draw_save_section() {
                 if (files && files[0]) app->picked_export_ = files[0];
             },
             this, window_, filters, 1, def.c_str());
+#endif
     }
     same_line_if_fits("Restaurar copia...");
     if (ImGui::Button("Restaurar copia...")) open_backup_list_ = true;
@@ -1629,7 +1857,11 @@ void App::update_speed() {
     if (rewinding_ && !was_rewinding && audio_) SDL_ClearAudioStream(audio_);  // stop the sound at once
 
     const bool ff = playing && !rewinding_ &&
-                    (controls_->hotkey_held(input::Hotkey::FastForward) || controls_->fast_forward_latched());
+                    (controls_->hotkey_held(input::Hotkey::FastForward) || controls_->fast_forward_latched()
+#if defined(__ANDROID__)
+                     || touch_.ff_held()
+#endif
+                    );
     const int speed = ff ? (config_.get_int("speed.fast_forward", 2) >= 4 ? 4 : 2) : 1;
     if (speed != ff_speed_) {
         // Back to normal speed: drop the fast audio still queued so the sound catches up at once.
@@ -1888,6 +2120,9 @@ void App::draw_ui() {
         case Screen::Game: break;
     }
     if (options_menu_open()) draw_options_menu(config_);
+#if defined(__ANDROID__)
+    draw_android_rom_picker();
+#endif
     toast::draw();
 }
 
@@ -1979,6 +2214,51 @@ int App::run() {
         while (SDL_PollEvent(&e)) handle_event(e);
         update_ui::tick(*updater_, config_);
         {
+#if defined(__ANDROID__)
+            {
+                int req = 0;
+                std::string picked;
+                {
+                    std::lock_guard<std::mutex> lock(g_android_pick_mutex);
+                    if (g_android_picked_req != 0) {
+                        req = g_android_picked_req;
+                        picked = std::move(g_android_picked_path);
+                        g_android_picked_req = 0;
+                        g_android_picked_path.clear();
+                    }
+                    if (g_android_pick_error) {
+                        rom_error_ = *g_android_pick_error;
+                        g_android_pick_error.reset();
+                    }
+                }
+                if (req == kAndroidReqRom) {
+                    accept_rom(utf8_path(picked));
+                } else if (req == kAndroidReqBios) {
+                    config_.set_file("bios.path", picked);
+                    std::string err;
+                    if (!load_bios(&err)) {
+                        config_.erase("bios.path");
+                        info_ = err.empty() ? "No se pudo leer el archivo BIOS." : err;
+                    } else {
+                        info_ = "BIOS configurada. Se usará la próxima vez que inicies el juego.";
+                    }
+                    info_until_ = ImGui::GetTime() + 8;
+                } else if (req == kAndroidReqImportSave) {
+                    prepare_import(utf8_path(picked));
+                    if (pending_save_) options_menu_set_open(true);
+                } else if (req == kAndroidReqImportState && store_) {
+                    std::string err;
+                    bool ok = store_->import_into(file_slot_, utf8_path(picked), &err);
+                    states_msg_ = ok ? "Importado en " + states::slot_name(file_slot_) + "." : err;
+                    states_msg_err_ = !ok;
+                } else if (req == kAndroidReqExportSave) {
+                    save_message("Guardado exportado correctamente.", false);
+                } else if (req == kAndroidReqExportState) {
+                    states_msg_ = "Estado exportado correctamente.";
+                    states_msg_err_ = false;
+                }
+            }
+#endif
             std::lock_guard<std::mutex> lock(pick_mutex_);
             if (picked_rom_) { accept_rom(utf8_path(*picked_rom_)); picked_rom_.reset(); }
             if (picked_import_) {
@@ -2077,6 +2357,31 @@ int App::run() {
             } else {
                 presenter_->draw(game_->wide_framebuffer(), game_->wide_width(), controls_->remap_prompt());
             }
+#if defined(__ANDROID__)
+            const int touch_mode = config_.get_int("touch.mode", 0);
+            const bool show_touch = touch_mode == 1 || (touch_mode == 0 && controls_->gamepad_count() == 0);
+            if (show_touch) {
+                touch::Settings ts;
+                ts.scale = std::clamp(config_.get_int("touch.scale", 100), 70, 140) / 100.0f;
+                ts.opacity = std::clamp(config_.get_int("touch.opacity", 35), 15, 85) / 100.0f;
+                ts.haptics = config_.get_bool("touch.haptics", true);
+                ts.quick_buttons = config_.get_bool("touch.quick_buttons", true);
+                touch_.set_settings(ts);
+            }
+            if (toast || show_touch) {
+                new_ui_frame();
+                if (show_touch) touch_.draw(ImGui::GetIO().DisplaySize);
+                if (toast) toast::draw();
+                ImGui::Render();
+                ImGuiIO& io = ImGui::GetIO();
+                SDL_SetRenderScale(renderer_, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
+                ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);
+                SDL_SetRenderScale(renderer_, 1, 1);
+                if (!opt_.screenshot.empty() && reached_end) capture_window(opt_.screenshot.string());
+            } else {
+                menu_pad::discard_queued();
+            }
+#else
             if (toast) {  // small save-state notice with the slot's thumbnail
                 new_ui_frame();
                 toast::draw();
@@ -2089,6 +2394,7 @@ int App::run() {
             } else {
                 menu_pad::discard_queued();  // no ImGui frame ran, so nothing else drains its input queue
             }
+#endif
             SDL_RenderPresent(renderer_);
             std::string msg = controls_->take_message();
             // Settings > Display > On-screen messages > Controller connected.

@@ -6,6 +6,13 @@
 rom/
 build/
 build-*/
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/app/src/main/jniLibs/
+build-*/
 out/
 .DS_Store
 .vscode/

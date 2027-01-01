@@ -406,6 +406,27 @@ void controls_tab(input::Manager& in, Config& config) {
     ImGui::Spacing();
     rumble_section(in, config);
 
+#if defined(__ANDROID__)
+    ImGui::Spacing();
+    theme::section("Controles táctiles");
+    {
+        const char* modes[] = {"Automático (sin mando)", "Mostrar siempre", "Ocultar siempre"};
+        int mode = std::clamp(config.get_int("touch.mode", 0), 0, 2);
+        if (ImGui::Combo("Visibilidad", &mode, modes, 3)) config.set_int("touch.mode", mode);
+        int scale = std::clamp(config.get_int("touch.scale", 100), 70, 140);
+        if (ImGui::SliderInt("Tamaño de botones", &scale, 70, 140, "%d%%", ImGuiSliderFlags_AlwaysClamp))
+            config.set_int("touch.scale", scale);
+        int opacity = std::clamp(config.get_int("touch.opacity", 35), 15, 85);
+        if (ImGui::SliderInt("Opacidad", &opacity, 15, 85, "%d%%", ImGuiSliderFlags_AlwaysClamp))
+            config.set_int("touch.opacity", opacity);
+        bool haptics = config.get_bool("touch.haptics", true);
+        if (theme::toggle("Vibración al tocar botones", &haptics)) config.set_bool("touch.haptics", haptics);
+        bool quick = config.get_bool("touch.quick_buttons", true);
+        if (theme::toggle("Botones rápidos (G / C / >>)", &quick)) config.set_bool("touch.quick_buttons", quick);
+        help_marker("G = Guardar estado rápido, C = Cargar estado rápido, >> = Mantener para avance rápido.");
+    }
+#endif
+
     ImGui::Spacing();
     theme::section("Turbo");
     {
@@ -645,12 +666,38 @@ void draw_page(PanelState& st, const Page& page) {
         // The body scrolls under the fixed title; its scrollbar sits near the panel edge.
         ImGui::SetCursorPosX(kPadX);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+#if defined(__ANDROID__)
+        ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 22.0f);
+#else
         ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 16.0f);
+#endif
         // NavFlattened (here and on each card): the d-pad moves straight through the cards
         // without having to "enter" each one first.
         const bool body = ImGui::BeginChild("body", ImVec2(-14.0f, -16.0f), ImGuiChildFlags_NavFlattened);
         ImGui::PopStyleVar(2);
         if (body) {
+#if defined(__ANDROID__)
+            // Smooth touch-drag scrolling anywhere inside the options page.
+            // Horizontal drags stay with sliders; vertical drags scroll cleanly even over buttons/toggles.
+            static bool page_dragging = false;
+            static ImVec2 page_drag_start{0.0f, 0.0f};
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) {
+                page_dragging = true;
+                page_drag_start = ImGui::GetIO().MousePos;
+            }
+            if (page_dragging && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                const ImVec2 cur = ImGui::GetIO().MousePos;
+                const float total_dx = std::abs(cur.x - page_drag_start.x);
+                const float total_dy = std::abs(cur.y - page_drag_start.y);
+                if (total_dy > 14.0f && total_dy > total_dx * 1.25f) {
+                    const float dy = ImGui::GetIO().MouseDelta.y;
+                    ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() - dy, 0.0f, ImGui::GetScrollMaxY()));
+                    ImGui::ClearActiveID();
+                }
+            } else if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                page_dragging = false;
+            }
+#endif
             // Text outside a section wraps where the cards end.
             ImGui::PushItemWidth(std::min(ImGui::GetContentRegionAvail().x * 0.5f, ImGui::GetFontSize() * 14.0f));
             ImGui::PushTextWrapPos(0.0f);
@@ -823,7 +870,11 @@ void draw_options_menu(metrofuse::Config& config) {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 2.0f));
         if (ImGui::BeginChild("nav", ImVec2(nav_w, 0), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened,
+#if defined(__ANDROID__)
+                              ImGuiWindowFlags_NoScrollbar)) {
+#else
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+#endif
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 wp = ImGui::GetWindowPos();
             const float wh = ImGui::GetWindowHeight();

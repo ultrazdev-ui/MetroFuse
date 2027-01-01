@@ -69,7 +69,10 @@ bool http_download(const std::string& url, const fs::path& file, const HttpOptio
     if (!url_allowed(url, opt, error)) return false;
     std::error_code ec;
     fs::remove(file, ec);
-#if defined(_WIN32)
+#if defined(__ANDROID__)
+    if (error) *error = "Las actualizaciones automáticas no están disponibles en Android.";
+    return false;
+#elif defined(_WIN32)
     std::wstring wurl = widen(url);
     URL_COMPONENTS uc{};
     uc.dwStructSize = sizeof uc;

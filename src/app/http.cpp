@@ -12,6 +12,11 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
+#elif defined(__ANDROID__)
+#include <SDL3/SDL.h>
+#include <dlfcn.h>
+#include <jni.h>
+#include <cstdlib>
 #else
 #include <dlfcn.h>
 #endif
@@ -166,7 +171,13 @@ Curl& curl() {
     return c;
 }
 
-bool backend_ready() { return curl().loaded; }
+bool backend_ready() {
+#if defined(__ANDROID__)
+    return true;
+#else
+    return curl().loaded;
+#endif
+}
 
 size_t on_write(char* data, size_t size, size_t n, void* user) {
     static_cast<std::string*>(user)->append(data, size * n);
@@ -174,6 +185,49 @@ size_t on_write(char* data, size_t size, size_t n, void* user) {
 }
 
 void perform(Job& job, const std::string& agent) {
+#if defined(__ANDROID__)
+    (void)agent;
+    Response& r = job.response;
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) {
+        r.error = "JNI no disponible para la petición de red.";
+        return;
+    }
+    jclass cls = env->GetObjectClass(activity);
+    jmethodID mid = cls ? env->GetStaticMethodID(cls, "httpRequest",
+                                                 "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[Ljava/lang/String;")
+                        : nullptr;
+    if (mid) {
+        jstring jurl = env->NewStringUTF(job.url.c_str());
+        jstring jpost = env->NewStringUTF(job.post.c_str());
+        jstring jct = env->NewStringUTF(job.content_type.c_str());
+        auto arr = static_cast<jobjectArray>(env->CallStaticObjectMethod(cls, mid, jurl, jpost, jct));
+        if (arr && env->GetArrayLength(arr) >= 3) {
+            auto read_str = [&](int idx) -> std::string {
+                auto js = static_cast<jstring>(env->GetObjectArrayElement(arr, idx));
+                if (!js) return {};
+                const char* utf = env->GetStringUTFChars(js, nullptr);
+                std::string out = utf ? utf : "";
+                if (utf) env->ReleaseStringUTFChars(js, utf);
+                env->DeleteLocalRef(js);
+                return out;
+            };
+            r.status = std::atoi(read_str(0).c_str());
+            r.body = read_str(1);
+            r.error = read_str(2);
+        }
+        if (arr) env->DeleteLocalRef(arr);
+        env->DeleteLocalRef(jurl);
+        env->DeleteLocalRef(jpost);
+        env->DeleteLocalRef(jct);
+    } else {
+        r.error = "Método httpRequest no encontrado.";
+    }
+    if (cls) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+    return;
+#else
     Curl& c = curl();
     Response& r = job.response;
     CURL* h = c.easy_init();
@@ -211,8 +265,15 @@ void perform(Job& job, const std::string& agent) {
     }
     if (headers) c.slist_free_all(headers);
     c.easy_cleanup(h);
+#endif
 }
-const char* backend() { return "libcurl"; }
+const char* backend() {
+#if defined(__ANDROID__)
+    return "android-http";
+#else
+    return "libcurl";
+#endif
+}
 #endif
 
 void worker() {
