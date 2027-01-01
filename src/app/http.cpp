@@ -186,7 +186,6 @@ size_t on_write(char* data, size_t size, size_t n, void* user) {
 
 void perform(Job& job, const std::string& agent) {
 #if defined(__ANDROID__)
-    (void)agent;
     Response& r = job.response;
     auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
     jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
@@ -196,14 +195,18 @@ void perform(Job& job, const std::string& agent) {
     }
     jclass cls = env->GetObjectClass(activity);
     jmethodID mid = cls ? env->GetStaticMethodID(cls, "httpRequest",
-                                                 "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[Ljava/lang/String;")
+                                                 "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[Ljava/lang/String;")
                         : nullptr;
     if (mid) {
         jstring jurl = env->NewStringUTF(job.url.c_str());
         jstring jpost = env->NewStringUTF(job.post.c_str());
         jstring jct = env->NewStringUTF(job.content_type.c_str());
-        auto arr = static_cast<jobjectArray>(env->CallStaticObjectMethod(cls, mid, jurl, jpost, jct));
-        if (arr && env->GetArrayLength(arr) >= 3) {
+        jstring jua = env->NewStringUTF(agent.c_str());
+        auto arr = static_cast<jobjectArray>(env->CallStaticObjectMethod(cls, mid, jurl, jpost, jct, jua));
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            r.error = "Excepción JNI durante la petición HTTP.";
+        } else if (arr && env->GetArrayLength(arr) >= 3) {
             auto read_str = [&](int idx) -> std::string {
                 auto js = static_cast<jstring>(env->GetObjectArrayElement(arr, idx));
                 if (!js) return {};
@@ -221,7 +224,9 @@ void perform(Job& job, const std::string& agent) {
         env->DeleteLocalRef(jurl);
         env->DeleteLocalRef(jpost);
         env->DeleteLocalRef(jct);
+        env->DeleteLocalRef(jua);
     } else {
+        if (env->ExceptionCheck()) env->ExceptionClear();
         r.error = "Método httpRequest no encontrado.";
     }
     if (cls) env->DeleteLocalRef(cls);

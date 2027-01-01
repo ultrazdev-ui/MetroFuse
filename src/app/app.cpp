@@ -243,6 +243,7 @@ private:
     bool open_backup_list_ = false;
 #if defined(__ANDROID__)
     touch::Controls touch_;
+    bool text_input_active_ = false;
     bool android_rom_picker_open_ = false;
     std::vector<fs::path> android_rom_list_;
     void scan_android_roms();
@@ -334,7 +335,9 @@ bool App::init_window() {
                                         i.exists ? slot_ : -1, toast::Style::Info);
                          },
                          [this] { if (game_ && screen_ == Screen::Game) save_new_slot(); }});
+#if !defined(__ANDROID__)
     register_options_tab("Updates", [this](Config& c) { update_ui::draw_tab(*updater_, c); });
+#endif
     register_options_tab("About", [](Config&) {
         const auto& c = theme::palette();
         ImGui::TextUnformatted("MetroFuse " METROFUSE_VERSION);
@@ -1222,7 +1225,9 @@ void App::draw_launcher() {
         ImGui::PopTextWrapPos();
         ImGui::PopFont();
     }
+#if !defined(__ANDROID__)
     update_ui::draw_launcher_notice(*updater_, config_);
+#endif
     draw_whats_new();
 
     // Footer: ROM status on the left, most recent save state and version on the right.
@@ -1455,8 +1460,13 @@ void App::draw_states_tab() {
         ImGui::TextUnformatted("Choose your ROM first (Game tab).");
         return;
     }
+#if !defined(__ANDROID__)
     ImGui::TextWrapped("Atajos en el juego: %s. Actual: %s. Cámbialos en Controles.", hotkey_hint(true).c_str(),
                        states::slot_name(slot_).c_str());
+#else
+    ImGui::TextWrapped("Ranura actual: %s. Usa G / C en pantalla para guardar o cargar rápido.",
+                       states::slot_name(slot_).c_str());
+#endif
     ImGui::BeginDisabled(!store_->can_undo_load() || !game_ || (achievements_ && achievements_->hardcore()));
     if (ImGui::Button("Deshacer última carga")) {
         std::string err;
@@ -1467,8 +1477,10 @@ void App::draw_states_tab() {
         states_msg_err_ = !ok;
     }
     ImGui::EndDisabled();
+#if !defined(__ANDROID__)
     ImGui::SameLine();
     if (ImGui::Button("Mostrar carpeta")) SDL_OpenURL(file_url(store_->dir()).c_str());
+#endif
     ImGui::SameLine();
     ImGui::BeginDisabled(!game_);
     if (ImGui::Button("Guardar en nueva ranura")) save_new_slot();
@@ -1678,6 +1690,8 @@ void App::prepare_import(const fs::path& file) {
 void App::apply_pending_save() {
     if (!pending_save_ || !rom_.ok) return;
     fs::path save = current_save_path();
+    std::error_code dir_ec;
+    fs::create_directories(save.parent_path(), dir_ec);
     bool was_playing = game_ != nullptr;
     if (game_) game_->flush_save();  // so the backup has the latest progress
     fs::path backup = backup_save(save, save.parent_path() / "backups");
@@ -1722,11 +1736,13 @@ void App::draw_save_section() {
     theme::section("Guardados");
     fs::path saves = config_.pref_dir() / "saves";
     ImGui::TextWrapped("%s", saves.string().c_str());
+#if !defined(__ANDROID__)
     if (ImGui::Button("Mostrar carpeta de guardados")) {
         std::error_code ec;
         fs::create_directories(saves, ec);
         SDL_OpenURL(file_url(saves).c_str());
     }
+#endif
     ImGui::BeginDisabled(!rom_.ok);
     same_line_if_fits("Importar guardado...");
     if (ImGui::Button("Importar guardado...")) {
@@ -2004,7 +2020,9 @@ void App::draw_game_tab(Config& config) {
     bool autoload = config_.get_bool("states.autoload", false);
     if (theme::toggle("Cargar estado automáticamente al iniciar", &autoload)) config_.set_bool("states.autoload", autoload);
     ImGui::TextDisabled("Al abrir MetroFuse volverás directamente a tu último estado guardado.");
+#if !defined(__ANDROID__)
     ImGui::TextDisabled("Mantén Shift al abrir MetroFuse para ver este menú.");
+#endif
 
     draw_save_section();
 
@@ -2032,9 +2050,11 @@ void App::draw_game_tab(Config& config) {
     ImGui::SameLine();
     ImGui::TextDisabled("Surte efecto la próxima vez que inicies el juego.");
 
+#if !defined(__ANDROID__)
     theme::section("Acceso directo");
     ImGui::TextWrapped("Un acceso directo abre el juego directamente sin pasar por el lanzador.");
     draw_shortcut_controls(false);
+#endif
 }
 
 void App::draw_shortcut_controls(bool big) {
@@ -2245,7 +2265,11 @@ int App::run() {
                     info_until_ = ImGui::GetTime() + 8;
                 } else if (req == kAndroidReqImportSave) {
                     prepare_import(utf8_path(picked));
-                    if (pending_save_) options_menu_set_open(true);
+                    options_select_tab("Game");
+                    options_menu_set_open(true);
+                    if (!pending_save_ && !save_msg_.empty())
+                        toast::show(save_msg_error_ ? "Error al importar guardado" : "Guardado", save_msg_, nullptr, 0,
+                                    0, 5000, save_msg_error_ ? toast::Style::Warning : toast::Style::Success);
                 } else if (req == kAndroidReqImportState && store_) {
                     std::string err;
                     bool ok = store_->import_into(file_slot_, utf8_path(picked), &err);
@@ -2405,6 +2429,15 @@ int App::run() {
             draw_ui();
             ImGui::Render();
             ImGuiIO& io = ImGui::GetIO();
+#if defined(__ANDROID__)
+            if (io.WantTextInput && !text_input_active_) {
+                SDL_StartTextInput(window_);
+                text_input_active_ = true;
+            } else if (!io.WantTextInput && text_input_active_) {
+                SDL_StopTextInput(window_);
+                text_input_active_ = false;
+            }
+#endif
             SDL_SetRenderScale(renderer_, 1, 1);
             if (screen_ == Screen::Game) {
                 // Paused game under the settings menu.

@@ -42,7 +42,13 @@ bool all_equal(const std::uint8_t* p, std::size_t n, std::uint8_t v) {
 
 bool has_game_header(const std::vector<std::uint8_t>& sram) {
     const std::string_view h = game::kSaveHeader;
-    return h.empty() || (sram.size() >= h.size() && std::memcmp(sram.data(), h.data(), h.size()) == 0);
+    if (h.empty()) return true;
+    if (sram.size() < h.size()) return false;
+    if (std::memcmp(sram.data(), h.data(), h.size()) == 0) return true;
+    // Metroid Fusion (Europe / AMTP) and alternate saves also use this 32-byte SRAM header.
+    static constexpr std::string_view kAltSaveHeader{
+        "\xbe\xd7\xa9\xb9" "A(VF" "01" "\x00\x01" "AGBMetroid_USVerE004", 32};
+    return std::memcmp(sram.data(), kAltSaveHeader.data(), kAltSaveHeader.size()) == 0;
 }
 
 NormalizedSave normalize_save(const std::vector<std::uint8_t>& file, const std::string& filename) {

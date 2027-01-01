@@ -146,7 +146,7 @@ public class MetroFuseActivity extends SDLActivity {
 
     // Synchronous HTTPS/HTTP request called from native worker threads (RetroAchievements).
     // Returns String[3]: { statusCodeAsString, bodyOrEmpty, errorOrEmpty }.
-    public static String[] httpRequest(String urlStr, String postData, String contentType) {
+    public static String[] httpRequest(String urlStr, String postData, String contentType, String userAgent) {
         HttpURLConnection conn = null;
         try {
             URL url = new URL(urlStr);
@@ -154,17 +154,20 @@ public class MetroFuseActivity extends SDLActivity {
             conn.setConnectTimeout(10000);
             conn.setReadTimeout(20000);
             conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", "MetroFuse-Android");
+            conn.setRequestProperty("User-Agent",
+                (userAgent != null && !userAgent.isEmpty()) ? userAgent : "MetroFuse/1.12.2 (Android)");
+            conn.setRequestProperty("Accept", "application/json, */*");
 
             if (postData != null && !postData.isEmpty()) {
                 conn.setRequestMethod("POST");
                 conn.setDoOutput(true);
-                if (contentType != null && !contentType.isEmpty()) {
-                    conn.setRequestProperty("Content-Type", contentType);
-                }
+                conn.setRequestProperty("Content-Type",
+                    (contentType != null && !contentType.isEmpty()) ? contentType : "application/x-www-form-urlencoded");
                 byte[] bytes = postData.getBytes("UTF-8");
+                conn.setFixedLengthStreamingMode(bytes.length);
                 try (OutputStream os = conn.getOutputStream()) {
                     os.write(bytes);
+                    os.flush();
                 }
             } else {
                 conn.setRequestMethod("GET");
@@ -185,6 +188,7 @@ public class MetroFuseActivity extends SDLActivity {
             return new String[] { String.valueOf(code), out.toString("UTF-8"), "" };
         } catch (Exception e) {
             String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            android.util.Log.e("MetroFuse", "HTTP error for " + urlStr + ": " + msg, e);
             return new String[] { "0", "", msg };
         } finally {
             if (conn != null) conn.disconnect();

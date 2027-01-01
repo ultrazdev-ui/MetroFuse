@@ -139,12 +139,14 @@ void display_tab(Config& config) {
                     "dibujar enemigos poco más allá de la vista original.");
     }
 
+#if !defined(__ANDROID__)
     bool fullscreen = config.get("display.fullscreen", "0") == "1";
     if (theme::toggle("Pantalla completa", &fullscreen)) {
         config.set("display.fullscreen", fullscreen ? "1" : "0");
         if (SDL_Window* w = SDL_GetKeyboardFocus()) SDL_SetWindowFullscreen(w, fullscreen);
     }
     help_marker("F11 también alterna la pantalla completa.");
+#endif
 
     theme::section("Interfaz");
     if (ImGui::BeginCombo("Tamaño del menú", s.ui_size == UiSize::Auto ? "Auto" : name(s.ui_size))) {
@@ -225,9 +227,11 @@ void display_tab(Config& config) {
 
     // Messages drawn over the game. Warnings and errors always show.
     theme::section("Mensajes en pantalla");
+#if !defined(__ANDROID__)
     bool osd_startup = config.get_bool("osd.startup", true);
     if (theme::toggle("Aviso al iniciar", &osd_startup)) config.set_bool("osd.startup", osd_startup);
     help_marker("El recordatorio \"F1 or Esc: settings menu\" que aparece unos segundos al iniciar el juego.");
+#endif
     bool osd_controller = config.get_bool("osd.controller", true);
     if (theme::toggle("Mando conectado", &osd_controller)) config.set_bool("osd.controller", osd_controller);
     help_marker("El mensaje que aparece al conectar o desconectar un mando.");
@@ -327,11 +331,38 @@ void rumble_section(input::Manager& in, Config& config) {
 
 void controls_tab(input::Manager& in, Config& config) {
     const Button waiting = in.remap_target();
+#if defined(__ANDROID__)
+    // Mobile-first: put Touch Controls right at the top of Controls.
+    theme::section("Controles táctiles");
+    {
+        const char* modes[] = {"Automático (sin mando)", "Mostrar siempre", "Ocultar siempre"};
+        int mode = std::clamp(config.get_int("touch.mode", 0), 0, 2);
+        if (ImGui::Combo("Visibilidad", &mode, modes, 3)) config.set_int("touch.mode", mode);
+        int scale = std::clamp(config.get_int("touch.scale", 100), 70, 140);
+        if (ImGui::SliderInt("Tamaño de botones", &scale, 70, 140, "%d%%", ImGuiSliderFlags_AlwaysClamp))
+            config.set_int("touch.scale", scale);
+        int opacity = std::clamp(config.get_int("touch.opacity", 35), 15, 85);
+        if (ImGui::SliderInt("Opacidad", &opacity, 15, 85, "%d%%", ImGuiSliderFlags_AlwaysClamp))
+            config.set_int("touch.opacity", opacity);
+        bool haptics = config.get_bool("touch.haptics", true);
+        if (theme::toggle("Vibración al tocar botones", &haptics)) config.set_bool("touch.haptics", haptics);
+        bool quick = config.get_bool("touch.quick_buttons", true);
+        if (theme::toggle("Botones rápidos (G / C / >>)", &quick)) config.set_bool("touch.quick_buttons", quick);
+        help_marker("G = Guardar estado rápido, C = Cargar estado rápido, >> = Mantener para avance rápido.");
+    }
+    ImGui::Spacing();
+    rumble_section(in, config);
+    ImGui::Spacing();
+#endif
     theme::section("Botones");
 
+#if defined(__ANDROID__)
+    ImGui::TextWrapped("Si usas un mando Bluetooth o USB, selecciona un botón y pulsa el nuevo botón del mando.");
+#else
     ImGui::TextWrapped("Selecciona una asignación y pulsa Enter, A o haz clic, luego pulsa la nueva "
                        "tecla o botón del mando. Teclado y mando se guardan por separado. Supr (Retroceso) "
                        "o X en el mando borra la asignación.");
+#endif
     ImGui::Text("Mandos conectados: %d", in.gamepad_count());
     help_marker("Puedes asignar cualquier botón que reporte tu mando, incluyendo palancas o botones "
                 "traseros. Los botones 4 y 5 del ratón van en la columna de teclado. Los botones "
@@ -403,28 +434,9 @@ void controls_tab(input::Manager& in, Config& config) {
                     "si asignaste el stick derecho a botones de GBA.");
     }
 
+#if !defined(__ANDROID__)
     ImGui::Spacing();
     rumble_section(in, config);
-
-#if defined(__ANDROID__)
-    ImGui::Spacing();
-    theme::section("Controles táctiles");
-    {
-        const char* modes[] = {"Automático (sin mando)", "Mostrar siempre", "Ocultar siempre"};
-        int mode = std::clamp(config.get_int("touch.mode", 0), 0, 2);
-        if (ImGui::Combo("Visibilidad", &mode, modes, 3)) config.set_int("touch.mode", mode);
-        int scale = std::clamp(config.get_int("touch.scale", 100), 70, 140);
-        if (ImGui::SliderInt("Tamaño de botones", &scale, 70, 140, "%d%%", ImGuiSliderFlags_AlwaysClamp))
-            config.set_int("touch.scale", scale);
-        int opacity = std::clamp(config.get_int("touch.opacity", 35), 15, 85);
-        if (ImGui::SliderInt("Opacidad", &opacity, 15, 85, "%d%%", ImGuiSliderFlags_AlwaysClamp))
-            config.set_int("touch.opacity", opacity);
-        bool haptics = config.get_bool("touch.haptics", true);
-        if (theme::toggle("Vibración al tocar botones", &haptics)) config.set_bool("touch.haptics", haptics);
-        bool quick = config.get_bool("touch.quick_buttons", true);
-        if (theme::toggle("Botones rápidos (G / C / >>)", &quick)) config.set_bool("touch.quick_buttons", quick);
-        help_marker("G = Guardar estado rápido, C = Cargar estado rápido, >> = Mantener para avance rápido.");
-    }
 #endif
 
     ImGui::Spacing();
@@ -472,8 +484,10 @@ void controls_tab(input::Manager& in, Config& config) {
 
     ImGui::Spacing();
     theme::section("Avance rápido y rebobinado");
+#if !defined(__ANDROID__)
     ImGui::TextWrapped("Mantén Tab (o pulsa el stick derecho) para avanzar rápido, y mantén ` "
                        "(o pulsa el stick izquierdo) para rebobinar. Cambia los botones abajo en Atajos.");
+#endif
     {
         const char* speeds[] = {"2x", "4x"};
         int speed = config.get_int("speed.fast_forward", 2) >= 4 ? 1 : 0;
@@ -488,6 +502,7 @@ void controls_tab(input::Manager& in, Config& config) {
                     "Se desactiva en el modo hardcore de RetroAchievements.");
     }
 
+#if !defined(__ANDROID__)
     ImGui::Spacing();
     theme::section("Atajos");
     ImGui::TextWrapped("Para un atajo de mando, mantén los botones juntos (hasta dos) y suéltalos. "
@@ -515,6 +530,7 @@ void controls_tab(input::Manager& in, Config& config) {
         }
         ImGui::EndTable();
     }
+#endif
 
     ImGui::Spacing();
     ImGui::BeginDisabled(in.remapping());
@@ -932,6 +948,7 @@ void draw_options_menu(metrofuse::Config& config) {
                 open = false;
                 st.on_quit();
             }
+#if !defined(__ANDROID__)
             if (show_hint) {
                 ImGui::SetCursorPosY(wh - hint_h);
                 ImGui::SetCursorPosX(14.0f + 12.0f);
@@ -939,6 +956,7 @@ void draw_options_menu(metrofuse::Config& config) {
                 ImGui::TextColored(c.ink_faint, "F1 o Esc cierra este menú");
                 if (st.small_font) ImGui::PopFont();
             }
+#endif
         }
         ImGui::EndChild();
         ImGui::PopStyleVar(2);

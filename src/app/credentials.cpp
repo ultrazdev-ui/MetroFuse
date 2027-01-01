@@ -122,7 +122,9 @@ bool store(const fs::path& pref_dir, const std::string& user, const std::string&
     }
     // Restrict before writing the secret.
     fs::permissions(p, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
+#if !defined(__ANDROID__)
     if (ec) return false;
+#endif
     std::ofstream f(p, std::ios::binary | std::ios::trunc);
     f << user << '\n' << secret << '\n';
     return bool(f);
